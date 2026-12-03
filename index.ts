@@ -12,6 +12,9 @@ export interface Env {
   DB: D1Database;
   ADMIN_PASSWORD: string;
   STAFF_PASSWORD: string;
+  RAZORPAY_KEY_ID: string;
+  RAZORPAY_KEY_SECRET: string;
+  RAZORPAY_WEBHOOK_SECRET: string;
 }
 
 const ALLOWED_ORIGINS = [
@@ -102,6 +105,146 @@ function isStaff(request: Request, env: Env): boolean {
   if (!expected) return false;
   return timingSafeEqual(provided, expected);
 }
+
+// ---------- PART A: constants and helpers (top level) ----------
+
+const DELIVERY_FEE = 100;            // rupees, home delivery below the free threshold
+const FREE_DELIVERY_ABOVE = 5000;    // rupees
+const SERVICE_CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
+const PAYMENT_METHODS = ["online", "cash"];
+const ADMIN_ORDER_STATUSES = ["ready", "delivered"];
+
+async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function makeOrderId(): string {
+  return "ORD-" + crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
+}
+
+type OrderLine = { id: string; name: string; qty: number; price: number };
+type LinesResult =
+  | { ok: true; lines: OrderLine[]; subtotal: number }
+  | { ok: false; status: number; body: Record<string, unknown> };
+
+/** Reads prices and stock from D1. Never trusts prices sent by the browser. */
+async function buildLines(env: Env, items: any): Promise<LinesResult> {
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ITEMS_PER_RESERVE) {
+    return { ok: false, status: 400, body: { error: "Invalid items" } };
+  }
+  const lines: OrderLine[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const id = cleanText(item?.id, 40);
+    const qty = Math.min(99, Math.max(1, Math.floor(Number(item?.qty) || 0)));
+    if (!id || seen.has(id)) {
+      return { ok: false, status: 400, body: { error: "Invalid or duplicate item" } };
+    }
+    seen.add(id);
+    const row = await env.DB.prepare("SELECT id, name, price, stock FROM products WHERE id = ?")
+      .bind(id)
+      .first<{ id: string; name: string; price: number; stock: number }>();
+    if (!row) return { ok: false, status: 404, body: { error: "Product not found", productId: id } };
+    if (row.stock < qty) {
+      return {
+        ok: false,
+        status: 409,
+        body: { error: "Not enough stock", productId: id, available: row.stock },
+      };
+    }
+    lines.push({ id, name: row.name, qty, price: row.price });
+  }
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  return { ok: true, lines, subtotal };
+}
+
+type Customer = { name: string; phone: string; email: string };
+function parseCustomer(body: any): { ok: true; c: Customer } | { ok: false; error: string } {
+  const name = cleanText(body?.customer?.name, MAX_NAME);
+  const phone = cleanPhone(body?.customer?.phone);
+  const email = cleanText(body?.customer?.email, 120);
+  if (name.length < 2) return { ok: false, error: "Invalid name" };
+  if (!validIndianMobile(phone)) return { ok: false, error: "Invalid mobile number" };
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Invalid email" };
+  return { ok: true, c: { name, phone, email } };
+}
+
+type Delivery = { type: "pickup" | "delivery"; address: string; city: string; pin: string };
+function parseDelivery(body: any): { ok: true; d: Delivery } | { ok: false; error: string } {
+  if (body?.delivery?.type !== "delivery") {
+    return { ok: true, d: { type: "pickup", address: "", city: "", pin: "" } };
+  }
+  const address = cleanText(body?.delivery?.address, 300);
+  const city = cleanText(body?.delivery?.city, 40);
+  const pin = String(body?.delivery?.pin ?? "").replace(/\D/g, "");
+  if (address.length < 10) return { ok: false, error: "Please enter the full delivery address" };
+  if (!SERVICE_CITIES.includes(city))
+    return { ok: false, error: "We deliver only in Rajapalayam, Sivakasi and Srivilliputhur" };
+  if (!/^\d{6}$/.test(pin)) return { ok: false, error: "Invalid PIN code" };
+  return { ok: true, d: { type: "delivery", address, city, pin } };
+}
+
+function deliveryFee(type: "pickup" | "delivery", subtotal: number): number {
+  if (type === "pickup") return 0;
+  return subtotal >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
+}
+
+function parsePaymentMethod(body: any): "online" | "cash" | null {
+  const m = body?.paymentMethod;
+  return PAYMENT_METHODS.includes(m) ? m : null;
+}
+
+type FinalizeResult = {
+  result: "paid" | "already" | "stock_issue" | "not_found";
+  orderId?: string;
+};
+
+/**
+ * Marks an online order as paid and reduces stock. Called by both /payments/verify
+ * and the webhook, so it must be safe to call twice.
+ */
+async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string): Promise<FinalizeResult> {
+  const order = await env.DB.prepare("SELECT id, items, status FROM orders WHERE rzp_order_id = ?")
+    .bind(rzpOrderId)
+    .first<{ id: string; items: string; status: string }>();
+  if (!order) return { result: "not_found" };
+
+  // Claim: only one caller can move the order from 'created' to 'paid'.
+  const paidAt = new Date().toISOString();
+  const claim = await env.DB.prepare(
+    "UPDATE orders SET status = 'paid', payment_id = ?, paid_at = ? WHERE id = ? AND status = 'created'"
+  )
+    .bind(paymentId, paidAt, order.id)
+    .run();
+  if (claim.meta.changes === 0) return { result: "already", orderId: order.id };
+
+  const lines: { id: string; qty: number }[] = JSON.parse(order.items);
+  try {
+    // Atomic: if any product would go below zero (CHECK stock >= 0), nothing is changed.
+    await env.DB.batch(
+      lines.map((l) =>
+        env.DB.prepare("UPDATE products SET stock = stock - ? WHERE id = ?").bind(l.qty, l.id)
+      )
+    );
+  } catch (err) {
+    console.error("Stock issue after payment", order.id, paymentId, err);
+    await env.DB.prepare("UPDATE orders SET status = 'paid_stock_issue' WHERE id = ?")
+      .bind(order.id)
+      .run();
+    return { result: "stock_issue", orderId: order.id };
+  }
+  return { result: "paid", orderId: order.id };
+}
+
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -464,6 +607,252 @@ export default {
         );
       }
 
+      // ---------- PUBLIC: start an online payment (Razorpay) ----------
+      if (request.method === "POST" && url.pathname === "/payments/order") {
+        if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+          return json({ error: "Online payment is not configured yet" }, 503, origin);
+        }
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+
+        const cust = parseCustomer(body);
+        if (!cust.ok) return json({ error: cust.error }, 400, origin);
+        const del = parseDelivery(body);
+        if (!del.ok) return json({ error: del.error }, 400, origin);
+
+        const built = await buildLines(env, body?.items);
+        if (!built.ok) return json(built.body, built.status, origin);
+
+        const fee = deliveryFee(del.d.type, built.subtotal);
+        const total = built.subtotal + fee;
+        const amount = total * 100; // paise
+        if (amount < 100) return json({ error: "Order amount too small" }, 400, origin);
+
+        const orderId = makeOrderId();
+        const rzpRes = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET),
+          },
+          body: JSON.stringify({
+            amount,
+            currency: "INR",
+            receipt: orderId,
+            notes: { name: cust.c.name, phone: cust.c.phone },
+          }),
+        });
+        if (!rzpRes.ok) {
+          console.error("Razorpay order failed", rzpRes.status);
+          return json({ error: "Could not start payment. Please try again." }, 502, origin);
+        }
+        const rzp = (await rzpRes.json()) as { id: string };
+
+        await env.DB.prepare(
+          `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
+             payment_method, delivery_type, address, city, pin,
+             customer_name, customer_phone, customer_email, status, created)
+           VALUES (?, ?, ?, ?, ?, ?, 'INR', 'online', ?, ?, ?, ?, ?, ?, ?, 'created', ?)`
+        )
+          .bind(
+            orderId, rzp.id, JSON.stringify(built.lines), built.subtotal, fee, amount,
+            del.d.type, del.d.address, del.d.city, del.d.pin,
+            cust.c.name, cust.c.phone, cust.c.email, new Date().toISOString()
+          )
+          .run();
+
+        return json(
+          { orderId, rzpOrderId: rzp.id, amount, currency: "INR", keyId: env.RAZORPAY_KEY_ID, total },
+          201,
+          origin
+        );
+      }
+
+      // ---------- PUBLIC: browser confirms payment after Razorpay Checkout ----------
+      if (request.method === "POST" && url.pathname === "/payments/verify") {
+        if (!env.RAZORPAY_KEY_SECRET) {
+          return json({ error: "Online payment is not configured yet" }, 503, origin);
+        }
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const rzpOrderId = cleanText(body?.razorpay_order_id, 60);
+        const paymentId = cleanText(body?.razorpay_payment_id, 60);
+        const signature = cleanText(body?.razorpay_signature, 200);
+        if (!rzpOrderId || !paymentId || !signature)
+          return json({ error: "Missing payment details" }, 400, origin);
+
+        // Razorpay checkout signature = HMAC_SHA256(order_id + "|" + payment_id, key_secret)
+        const expected = await hmacSha256Hex(env.RAZORPAY_KEY_SECRET, rzpOrderId + "|" + paymentId);
+        if (!timingSafeEqual(expected, signature))
+          return json({ error: "Payment signature mismatch" }, 400, origin);
+
+        const fin = await finalizePaidOrder(env, rzpOrderId, paymentId);
+        if (fin.result === "not_found") return json({ error: "Order not found" }, 404, origin);
+        if (fin.result === "stock_issue")
+          return json(
+            {
+              error: "Payment received, but an item just sold out. Our team will contact you for a refund or replacement.",
+              orderId: fin.orderId,
+              paymentId,
+            },
+            409,
+            origin
+          );
+        return json(
+          {
+            success: true,
+            orderId: fin.orderId,
+            message:
+              fin.result === "already"
+                ? "Payment already recorded"
+                : "Payment successful. We'll confirm your order on WhatsApp.",
+          },
+          200,
+          origin
+        );
+      }
+
+      // ---------- PUBLIC: Razorpay webhook (server-to-server) ----------
+      if (request.method === "POST" && url.pathname === "/payments/webhook") {
+        if (!env.RAZORPAY_WEBHOOK_SECRET) return json({ error: "Webhook not configured" }, 503, origin);
+        const raw = await request.text();
+        const sig = request.headers.get("X-Razorpay-Signature") || "";
+        const expected = await hmacSha256Hex(env.RAZORPAY_WEBHOOK_SECRET, raw);
+        if (!timingSafeEqual(expected, sig)) return json({ error: "Bad signature" }, 400, origin);
+
+        let event: any;
+        try { event = JSON.parse(raw); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+
+        if (event?.event === "payment.captured") {
+          const pay = event?.payload?.payment?.entity;
+          const rzpOrderId = cleanText(pay?.order_id, 60);
+          const paymentId = cleanText(pay?.id, 60);
+          if (rzpOrderId && paymentId) {
+            const fin = await finalizePaidOrder(env, rzpOrderId, paymentId);
+            if (fin.result === "stock_issue") console.error("Webhook: stock issue for", fin.orderId);
+          }
+        }
+        // Always 200 for valid events, so Razorpay does not keep retrying.
+        return json({ received: true }, 200, origin);
+      }
+
+      // ---------- PUBLIC: place a cash order (pay on delivery or at the shop) ----------
+      if (request.method === "POST" && url.pathname === "/orders") {
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+
+        const cust = parseCustomer(body);
+        if (!cust.ok) return json({ error: cust.error }, 400, origin);
+        const del = parseDelivery(body);
+        if (!del.ok) return json({ error: del.error }, 400, origin);
+        if (parsePaymentMethod(body) !== "cash")
+          return json({ error: "Use online payment for this option" }, 400, origin);
+
+        const built = await buildLines(env, body?.items);
+        if (!built.ok) return json(built.body, built.status, origin);
+
+        const fee = deliveryFee(del.d.type, built.subtotal);
+        const total = built.subtotal + fee;
+        const orderId = makeOrderId();
+        const now = new Date().toISOString();
+
+        // Stock reduction and the order insert run in one batch: both or neither.
+        try {
+          await env.DB.batch([
+            ...built.lines.map((l) =>
+              env.DB.prepare("UPDATE products SET stock = stock - ? WHERE id = ?").bind(l.qty, l.id)
+            ),
+            env.DB.prepare(
+              `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
+                 payment_method, delivery_type, address, city, pin,
+                 customer_name, customer_phone, customer_email, status, created)
+               VALUES (?, '', ?, ?, ?, ?, 'INR', 'cash', ?, ?, ?, ?, ?, ?, ?, 'placed', ?)`
+            ).bind(
+              orderId, JSON.stringify(built.lines), built.subtotal, fee, total * 100,
+              del.d.type, del.d.address, del.d.city, del.d.pin,
+              cust.c.name, cust.c.phone, cust.c.email, now
+            ),
+          ]);
+        } catch (err) {
+          console.error("Cash order failed", err);
+          return json({ error: "Some items just sold out. Please update your order." }, 409, origin);
+        }
+
+        return json(
+          {
+            orderId,
+            total,
+            message:
+              del.d.type === "delivery"
+                ? "Order placed. Pay cash when it is delivered."
+                : "Order placed. Pay at the shop when you collect it.",
+          },
+          201,
+          origin
+        );
+      }
+
+      // ---------- PUBLIC: track an order (order ID + mobile) ----------
+      if (request.method === "GET" && url.pathname === "/orders/track") {
+        const id = cleanText(url.searchParams.get("id"), 32).toUpperCase();
+        const phone = cleanPhone(url.searchParams.get("phone"));
+        if (!id || !validIndianMobile(phone))
+          return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
+        const row = await env.DB.prepare(
+          `SELECT id, items, subtotal, delivery_fee, amount, payment_method, delivery_type, city, status, created
+           FROM orders WHERE id = ? AND customer_phone = ?`
+        )
+          .bind(id, phone)
+          .first<any>();
+        if (!row) return json({ error: "No matching order found" }, 404, origin);
+        return json(
+          {
+            id: row.id,
+            status: row.status,
+            paymentMethod: row.payment_method,
+            deliveryType: row.delivery_type,
+            city: row.city,
+            items: JSON.parse(row.items),
+            subtotal: row.subtotal,
+            deliveryFee: row.delivery_fee,
+            total: Math.round(row.amount / 100),
+            created: row.created,
+          },
+          200,
+          origin
+        );
+      }
+
+      // ---------- ADMIN: list orders ----------
+      if (request.method === "GET" && url.pathname === "/admin/orders") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        const { results } = await env.DB.prepare(
+          `SELECT id, payment_method, delivery_type, address, city, pin, customer_name, customer_phone,
+                  subtotal, delivery_fee, amount, status, payment_id, created, paid_at
+           FROM orders ORDER BY created DESC LIMIT 200`
+        ).all();
+        return json(results ?? [], 200, origin);
+      }
+
+      // ---------- ADMIN: mark an order ready or delivered (no stock change) ----------
+      if (request.method === "POST" && url.pathname === "/admin/order/status") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const id = cleanText(body?.id, 32).toUpperCase();
+        const status = cleanText(body?.status, 20);
+        if (!id || !ADMIN_ORDER_STATUSES.includes(status))
+          return json({ error: "Invalid id or status" }, 400, origin);
+        const r = await env.DB.prepare(
+          "UPDATE orders SET status = ? WHERE id = ? AND status IN ('placed', 'paid', 'ready')"
+        )
+          .bind(status, id)
+          .run();
+        if (r.meta.changes === 0)
+          return json({ error: "Order not found or cannot be changed" }, 404, origin);
+        return json({ success: true, id, status }, 200, origin);
+      }
+
       return json({ error: "Not found" }, 404, origin);
     } catch (err) {
       console.error(err);
@@ -471,3 +860,4 @@ export default {
     }
   },
 };
+
