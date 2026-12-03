@@ -18,9 +18,10 @@
     shipped: "Shipped with courier",
     ready: "Ready for pickup / out for delivery",
     delivered: "Delivered",
+    cancelled: "Cancelled",
   };
   const STEP_LABELS = ["Order placed", "Packed", "Shipped / Ready", "Delivered"];
-  const STEP_INDEX = { created: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3 };
+  const STEP_INDEX = { created: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3, cancelled: -1 };
 
   // ===== Helpers =====
   const $ = id => document.getElementById(id);
@@ -49,7 +50,11 @@
         if (old) { localStorage.setItem(CART_KEY, old); localStorage.removeItem(OLD_CART_KEY); raw = old; }
       }
       const list = JSON.parse(raw || "[]");
-      return Array.isArray(list) ? list : [];
+      if (!Array.isArray(list)) return [];
+      // Only keep well-formed lines; quantities and prices must be plain numbers.
+      return list
+        .filter(l => l && typeof l.id === "string" && typeof l.name === "string")
+        .map(l => ({ id: l.id.slice(0, 40), name: l.name.slice(0, 100), price: Math.max(0, Number(l.price) || 0), qty: Math.min(MAX_QTY, Math.max(1, Math.floor(Number(l.qty) || 1))) }));
     } catch (e) { return []; }
   }
   let cart = readCart();
@@ -365,7 +370,7 @@
   async function reserveOnWhatsApp() {
     if (!cart.length) return;
     const btn = $("waBtn");
-    btn.disabled = true; btn.textContent = "Reserving stock…";
+    btn.disabled = true; btn.textContent = "Checking stock…";
     try {
       const res = await fetch(API_BASE + "/stock/reserve", {
         method: "POST",
@@ -373,10 +378,10 @@
         body: JSON.stringify({ items: cart.map(l => ({ id: l.id, qty: l.qty })) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { alert(data.error || "Could not reserve stock. Please try again."); await loadProducts(); return; }
+      if (!res.ok) { alert(data.error || "Could not check stock. Please try again."); await loadProducts(); return; }
       const lines = ["KB Computers - Shop Visit Request", "", ...cart.map(l => `${l.name} x ${l.qty} = ${money(l.price * l.qty)}`), "", "Payment will be made at the shop."];
       const popup = window.open("https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener,noreferrer");
-      if (popup) { clearCart(); toast("Stock reserved · WhatsApp opened"); }
+      if (popup) { clearCart(); toast("Items available · WhatsApp opened"); }
       else alert("WhatsApp could not open, so your cart was kept. Please allow pop-ups or contact us on WhatsApp.");
       await loadProducts();
     } catch (e) {
@@ -408,7 +413,7 @@
       out.innerHTML = `
         <div><b>${esc(data.id)}</b> · ${data.deliveryType === "delivery" ? "Home delivery · " + esc(data.city) : "Pick up at shop"}</div>
         <div style="margin:10px 0"><span class="status ${["paid", "placed", "packed", "shipped", "ready", "delivered"].includes(data.status) ? (data.status === "delivered" ? "st-C" : "st-R") : data.status === "created" ? "st-A" : "st-O"}">${esc(STATUS_TEXT[data.status] || data.status)}</span></div>
-        ${data.status !== "created" && data.status !== "paid_stock_issue" ? `
+        ${!["created", "paid_stock_issue", "cancelled"].includes(data.status) ? `
         <div style="display:flex;gap:6px;margin:12px 0">
           ${STEP_LABELS.map((label, i) => {
             const done = i <= (STEP_INDEX[data.status] ?? -1);

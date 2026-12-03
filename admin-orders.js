@@ -1,3 +1,5 @@
+// Refuse to run inside another site's frame (clickjacking protection).
+if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
 (function () {
   const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
   let adminPassword = ""; // kept in memory only
@@ -7,7 +9,7 @@
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rupees = paise => "₹" + Math.round(Number(paise || 0) / 100).toLocaleString("en-IN");
-  const LABEL = { created: "Payment pending", paid: "Paid", paid_stock_issue: "Paid · stock issue", placed: "Placed (cash)", packed: "Packed", shipped: "Shipped", ready: "Ready", delivered: "Delivered" };
+  const LABEL = { created: "Payment pending", paid: "Paid", paid_stock_issue: "Paid · stock issue", placed: "Placed (cash)", packed: "Packed", shipped: "Shipped", ready: "Ready", delivered: "Delivered", cancelled: "Cancelled" };
 
   async function api(path, options = {}) {
     const res = await fetch(API_BASE + path, {
@@ -88,6 +90,7 @@
         <button class="btn btn-outline btn-sm" data-pack="${esc(o.id)}" ${canPack ? "" : "disabled"}>Mark packed</button>
         <button class="btn btn-outline btn-sm" data-ship="${esc(o.id)}" ${canShip ? "" : "disabled"}>Add courier &amp; ship</button>
         <button class="btn btn-outline btn-sm" data-deliver="${esc(o.id)}" ${open ? "" : "disabled"}>Mark delivered</button>
+        <button class="btn btn-outline btn-sm" data-cancel="${esc(o.id)}" ${canPack ? "" : "disabled"}>Cancel &amp; restock</button>
       </div>`;
   }
 
@@ -130,6 +133,11 @@
     if (t.dataset.ready) setStatus(t.dataset.ready, "ready");
     else if (t.dataset.pack) setStatus(t.dataset.pack, "packed");
     else if (t.dataset.deliver) setStatus(t.dataset.deliver, "delivered");
+    else if (t.dataset.cancel) {
+      const o = orders.find(x => x.id === t.dataset.cancel);
+      const note = o && o.payment_method === "online" ? "\n\nThis was paid online: refund it in your Razorpay dashboard." : "";
+      if (confirm("Cancel order " + t.dataset.cancel + " and put its items back in stock?" + note)) setStatus(t.dataset.cancel, "cancelled");
+    }
     else if (t.dataset.ship) {
       const courier = (prompt("Courier name (e.g. DTDC, Blue Dart, India Post):") || "").trim();
       if (!courier) return;

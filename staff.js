@@ -1,3 +1,5 @@
+// Refuse to run inside another site's frame (clickjacking protection).
+if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
     const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
     let staffPass = "";
     const $ = (id) => document.getElementById(id);

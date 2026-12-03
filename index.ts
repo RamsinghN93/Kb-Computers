@@ -27,6 +27,7 @@ const MAX_NAME = 80;
 const MAX_TEXT = 1000;
 const MAX_ID = 32;
 const MAX_ITEMS_PER_RESERVE = 30;
+const MAX_BODY_BYTES = 32 * 1024; // the largest real request (a full cart) is a few KB
 
 function corsHeaders(origin: string | null): HeadersInit {
   const allow =
@@ -198,20 +199,12 @@ function isStaff(request: Request, env: Env): boolean {
   return timingSafeEqual(provided, expected);
 }
 
-/** Reads {id, phone} from a POST JSON body (or, for old cached pages, the query string). */
-async function readTrackQuery(request: Request, url: URL): Promise<{ id: string; phone: string } | null> {
-  let rawId: unknown, rawPhone: unknown;
-  if (request.method === "POST") {
-    let body: any;
-    try { body = await request.json(); } catch { return null; }
-    rawId = body?.id;
-    rawPhone = body?.phone;
-  } else {
-    rawId = url.searchParams.get("id");
-    rawPhone = url.searchParams.get("phone");
-  }
-  const id = cleanText(rawId, MAX_ID).toUpperCase();
-  const phone = cleanPhone(rawPhone);
+/** Reads {id, phone} from a POST JSON body. */
+async function readTrackQuery(request: Request): Promise<{ id: string; phone: string } | null> {
+  let body: any;
+  try { body = await request.json(); } catch { return null; }
+  const id = cleanText(body?.id, MAX_ID).toUpperCase();
+  const phone = cleanPhone(body?.phone);
   if (!/^[A-Z0-9-]{4,32}$/.test(id) || !validIndianMobile(phone)) return null;
   return { id, phone };
 }
@@ -222,7 +215,9 @@ const DELIVERY_FEE = 100;            // rupees, home delivery below the free thr
 const FREE_DELIVERY_ABOVE = 5000;    // rupees
 const SERVICE_CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
 const PAYMENT_METHODS = ["online", "cash"];
-const ADMIN_ORDER_STATUSES = ["ready", "packed", "shipped", "delivered"];
+const ADMIN_ORDER_STATUSES = ["ready", "packed", "shipped", "delivered", "cancelled"];
+// Orders in these states have already had their stock deducted, so cancelling puts it back.
+const CANCELLABLE_ORDER_STATUSES = ["placed", "paid", "ready", "packed"];
 
 async function hmacSha256Hex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
@@ -362,6 +357,18 @@ export default {
     const path = new URL(request.url).pathname;
     const now = Math.floor(Date.now() / 1000);
 
+    // Basic request hygiene. The webhook is exempt: Razorpay sets its own headers.
+    if (request.method === "POST" && path !== "/payments/webhook") {
+      const len = Number(request.headers.get("Content-Length") || "0");
+      if (len > MAX_BODY_BYTES)
+        return withSecurityHeaders(json({ error: "Request too large" }, 413, origin));
+      const type = (request.headers.get("Content-Type") || "").toLowerCase();
+      if (!type.startsWith("application/json"))
+        return withSecurityHeaders(json({ error: "Content-Type must be application/json" }, 415, origin));
+    }
+    if (!["GET", "POST", "OPTIONS"].includes(request.method))
+      return withSecurityHeaders(json({ error: "Method not allowed" }, 405, origin));
+
     // Rate limiting. If D1 has a problem we let the request through rather than take the shop down.
     let authFailKey = "";
     try {
@@ -418,7 +425,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         return json(results ?? [], 200, origin);
       }
 
-      // ---------- PUBLIC: reserve stock (WhatsApp send) ----------
+      // ---------- PUBLIC: check stock before a WhatsApp shop-visit request ----------
       if (request.method === "POST" && url.pathname === "/stock/reserve") {
         let body: any;
         try {
@@ -475,27 +482,11 @@ async function route(request: Request, env: Env): Promise<Response> {
           }
         }
 
-        // Deduct with stock >= guard (best-effort atomic per row)
-        for (const item of cleanItems) {
-          const result = await env.DB.prepare(
-            "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?"
-          )
-            .bind(item.qty, item.id, item.qty)
-            .run();
-          if (result.meta.changes === 0) {
-            return json(
-              {
-                error: "Stock changed during reserve. Please try again.",
-                productId: item.id,
-              },
-              409,
-              origin
-            );
-          }
-        }
-
+        // Availability check only. Stock is NOT deducted here: this endpoint needs no
+        // name or phone, so deducting let anyone empty the shop's stock anonymously.
+        // Staff hold the items when the customer's WhatsApp message arrives.
         return json(
-          { success: true, message: "Stock reserved" },
+          { success: true, message: "Items available" },
           200,
           origin
         );
@@ -547,9 +538,8 @@ async function route(request: Request, env: Env): Promise<Response> {
 
       // ---------- PUBLIC: track repair (requires id + phone) ----------
       // POST with a JSON body keeps the mobile number out of URLs, logs and browser history.
-      // GET is still accepted so pages cached in browsers keep working; remove it later.
-      if ((request.method === "POST" || request.method === "GET") && url.pathname === "/repairs/track") {
-        const q = await readTrackQuery(request, url);
+      if (request.method === "POST" && url.pathname === "/repairs/track") {
+        const q = await readTrackQuery(request);
         if (!q) return json({ error: "Enter valid call number and 10-digit mobile" }, 400, origin);
         // Only what the customer needs to see. Not returned: name, phone, the problem
         // description (can hold device passwords) or staff notes such as cancellation reasons.
@@ -952,8 +942,8 @@ async function route(request: Request, env: Env): Promise<Response> {
       }
 
       // ---------- PUBLIC: track an order (order ID + mobile) ----------
-      if ((request.method === "POST" || request.method === "GET") && url.pathname === "/orders/track") {
-        const q = await readTrackQuery(request, url);
+      if (request.method === "POST" && url.pathname === "/orders/track") {
+        const q = await readTrackQuery(request);
         if (!q) return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
         const { id, phone } = q;
         const row = await env.DB.prepare(
@@ -1009,6 +999,27 @@ async function route(request: Request, env: Env): Promise<Response> {
         const consignmentNo = cleanText(body?.consignmentNo, 60);
         if (status === "shipped" && (!courier || consignmentNo.length < 3))
           return json({ error: "Courier name and consignment number are required" }, 400, origin);
+
+        if (status === "cancelled") {
+          // Claim the cancel first so stock can only ever be returned once.
+          const order = await env.DB.prepare("SELECT items FROM orders WHERE id = ?")
+            .bind(id)
+            .first<{ items: string }>();
+          const claim = await env.DB.prepare(
+            `UPDATE orders SET status = 'cancelled' WHERE id = ? AND status IN (${CANCELLABLE_ORDER_STATUSES.map(() => "?").join(", ")})`
+          )
+            .bind(id, ...CANCELLABLE_ORDER_STATUSES)
+            .run();
+          if (!order || claim.meta.changes === 0)
+            return json({ error: "Only placed, paid, ready or packed orders can be cancelled" }, 409, origin);
+          const lines: { id: string; qty: number }[] = JSON.parse(order.items);
+          if (lines.length) {
+            await env.DB.batch(
+              lines.map((l) => env.DB.prepare("UPDATE products SET stock = stock + ? WHERE id = ?").bind(l.qty, l.id))
+            );
+          }
+          return json({ success: true, id, status, restocked: true }, 200, origin);
+        }
         const r = await env.DB.prepare(
           `UPDATE orders SET status = ?,
              courier = CASE WHEN ? = 'shipped' THEN ? ELSE courier END,
