@@ -1,917 +1,431 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.workers.dev;">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<title>KB Computers – Hardware • Stock • Repair</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Computer Hardware Sales & Service | Rajapalayam · Sivakasi · Srivilliputhur</title>
+<meta name="description" content="Computer hardware sales, repairs and AMC service in Rajapalayam, Sivakasi and Srivilliputhur.">
 <style>
-:root{
-  --bg:#070b14;
-  --bg2:#0c1220;
-  --card:#121a2b;
-  --card2:#182235;
-  --text:#f1f5f9;
-  --muted:#94a3b8;
-  --line:rgba(148,163,184,.14);
-  --primary:#3b82f6;
-  --primary2:#2563eb;
-  --primary-soft:rgba(59,130,246,.16);
-  --accent:#a78bfa;
-  --green:#22c55e;
-  --yellow:#eab308;
-  --red:#ef4444;
-  --radius:18px;
-  --shadow:0 12px 40px rgba(0,0,0,.4);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{
-  font-family:Inter,system-ui,-apple-system,sans-serif;
-  background:var(--bg);
-  color:var(--text);
-  line-height:1.55;
-  -webkit-font-smoothing:antialiased;
-  min-height:100vh;
-  position:relative;
-  overflow-x:hidden;
-}
+  :root {
+    --primary: #0b5cad;
+    --primary-dark: #084a8a;
+    --accent: #f59e0b;
+    --bg: #f5f7fb;
+    --card: #ffffff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --success: #16a34a;
+    --radius: 12px;
+    --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: var(--text); background: var(--bg); line-height: 1.6; }
+  img { max-width: 100%; }
+  a { color: var(--primary); text-decoration: none; }
+  .container { width: min(1140px, 92%); margin: 0 auto; }
+  section { padding: 64px 0; }
+  h1, h2, h3 { line-height: 1.25; }
+  h2 { font-size: 2rem; margin-bottom: 8px; }
+  .section-sub { color: var(--muted); margin-bottom: 32px; }
+  .btn { display: inline-block; padding: 12px 22px; border-radius: 8px; font-weight: 600; border: 2px solid transparent; cursor: pointer; font-size: 1rem; transition: 0.2s; }
+  .btn-primary { background: var(--accent); color: #111827; }
+  .btn-primary:hover { filter: brightness(0.95); }
+  .btn-outline { border-color: #fff; color: #fff; background: transparent; }
+  .btn-outline:hover { background: #fff; color: var(--primary-dark); }
 
-/* Ambient background layer – fixed, decorative only */
-.bg-ambience{
-  position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
-  background:
-    radial-gradient(ellipse 90% 70% at 85% -15%, rgba(59,130,246,.28), transparent 55%),
-    radial-gradient(ellipse 60% 50% at -10% 40%, rgba(167,139,250,.14), transparent 50%),
-    radial-gradient(ellipse 50% 40% at 50% 110%, rgba(34,197,94,.06), transparent 45%),
-    linear-gradient(180deg, #070b14 0%, #0a1020 50%, #070b14 100%);
-}
-.bg-ambience::before{
-  content:"";position:absolute;inset:0;
-  background-image:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%2394a3b8' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-  opacity:.9;
-}
-.bg-orb{
-  position:absolute;border-radius:50%;filter:blur(80px);opacity:.45;
-  animation:floatOrb 18s ease-in-out infinite alternate;
-}
-.bg-orb.o1{width:420px;height:420px;background:#2563eb;top:-120px;right:-80px;animation-duration:22s}
-.bg-orb.o2{width:320px;height:320px;background:#7c3aed;bottom:10%;left:-100px;animation-duration:26s;animation-delay:-6s}
-.bg-orb.o3{width:260px;height:260px;background:#0ea5e9;top:45%;right:15%;opacity:.25;animation-duration:20s;animation-delay:-3s}
-@keyframes floatOrb{
-  0%{transform:translate(0,0) scale(1)}
-  50%{transform:translate(-30px,20px) scale(1.06)}
-  100%{transform:translate(20px,-25px) scale(.96)}
-}
+  /* Header */
+  header { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.06); position: sticky; top: 0; z-index: 50; }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; gap: 16px; }
+  .logo { font-weight: 800; font-size: 1.25rem; color: var(--primary-dark); }
+  .logo span { color: var(--accent); }
+  nav ul { list-style: none; display: flex; gap: 22px; flex-wrap: wrap; }
+  nav a { color: var(--text); font-weight: 500; }
+  nav a:hover { color: var(--primary); }
+  .nav-cta { background: var(--primary); color: #fff !important; padding: 8px 16px; border-radius: 8px; }
 
-/* Content above ambience */
-header,main,footer{position:relative;z-index:1}
+  /* Hero */
+  .hero { background: linear-gradient(135deg, var(--primary-dark), var(--primary)); color: #fff; padding: 88px 0; }
+  .hero h1 { font-size: 2.6rem; margin-bottom: 16px; }
+  .hero p { font-size: 1.15rem; max-width: 640px; opacity: 0.95; margin-bottom: 28px; }
+  .hero .actions { display: flex; gap: 14px; flex-wrap: wrap; }
+  .badges { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 36px; }
+  .badge { background: rgba(255,255,255,0.15); padding: 8px 14px; border-radius: 999px; font-size: 0.9rem; }
 
-a{color:inherit;text-decoration:none}
-.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+  /* Cards */
+  .grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--card); border-radius: var(--radius); padding: 26px; box-shadow: var(--shadow); }
+  .card .icon { font-size: 2rem; margin-bottom: 12px; }
+  .card h3 { font-size: 1.15rem; margin-bottom: 8px; }
+  .card p, .card li { color: var(--muted); font-size: 0.97rem; }
+  .card ul { padding-left: 18px; margin-top: 8px; }
 
-/* NAV */
-.top{
-  position:sticky;top:0;z-index:50;
-  background:rgba(7,11,20,.82);
-  backdrop-filter:blur(18px) saturate(1.4);
-  border-bottom:1px solid var(--line);
-}
-.nav{height:68px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
-.brand .logo-mark{
-  width:34px;height:34px;border-radius:10px;
-  background:linear-gradient(135deg,#3b82f6,#8b5cf6);
-  display:grid;place-items:center;font-size:1rem;
-  box-shadow:0 4px 14px rgba(59,130,246,.4);
-}
-.brand span{background:linear-gradient(135deg,#60a5fa,#c4b5fd);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.links{display:flex;gap:4px;flex-wrap:wrap}
-.links a{
-  color:var(--muted);padding:8px 14px;border-radius:10px;font-weight:600;font-size:.88rem;
-  transition:.2s;
-}
-.links a:hover{background:rgba(255,255,255,.07);color:#fff}
+  /* Areas */
+  .areas { background: #fff; }
+  .city-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+  .city-tab { border: 1px solid var(--border); background: #fff; padding: 10px 18px; border-radius: 999px; cursor: pointer; font-weight: 600; color: var(--text); font-size: 0.95rem; }
+  .city-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .city-panel { display: none; }
+  .city-panel.active { display: block; }
+  .area-list { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 24px; }
+  .area-chip { background: var(--bg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 0.92rem; }
+  .info-box { background: var(--bg); border-left: 4px solid var(--accent); padding: 16px 20px; border-radius: 8px; }
 
-/* HERO */
-.hero{
-  padding:72px 0 56px;
-  position:relative;overflow:hidden;
-}
-.hero-grid{display:grid;grid-template-columns:1.25fr .95fr;gap:40px;align-items:center}
-.eyebrow{
-  display:inline-flex;align-items:center;gap:8px;
-  font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
-  color:#93c5fd;background:var(--primary-soft);padding:7px 14px;border-radius:999px;margin-bottom:18px;
-  border:1px solid rgba(59,130,246,.25);
-}
-.eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:pulse 2s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
-.hero h1{
-  font-size:clamp(2.15rem,5.2vw,3.4rem);line-height:1.08;font-weight:800;letter-spacing:-.03em;margin-bottom:16px;
-}
-.hero h1 em{font-style:normal;background:linear-gradient(135deg,#60a5fa,#c4b5fd);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.hero p{color:var(--muted);font-size:1.08rem;max-width:520px;margin-bottom:28px}
-.hero-actions{display:flex;gap:12px;flex-wrap:wrap}
-.hero-card{
-  background:linear-gradient(165deg,rgba(24,34,53,.95),rgba(18,26,43,.92));
-  border:1px solid rgba(148,163,184,.18);
-  border-radius:24px;padding:28px;
-  box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.06);
-  backdrop-filter:blur(12px);
-  position:relative;overflow:hidden;
-}
-.hero-card::before{
-  content:"";position:absolute;top:-40%;right:-30%;width:180px;height:180px;
-  background:radial-gradient(circle,rgba(59,130,246,.25),transparent 70%);
-  pointer-events:none;
-}
-.hero-card .label{color:var(--muted);font-size:.85rem;margin-bottom:6px;position:relative}
-.hero-card strong{display:block;font-size:1.5rem;margin-bottom:8px;position:relative}
-.hero-card p{color:var(--muted);font-size:.95rem;margin:0 0 14px;position:relative}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;position:relative}
-.stat{
-  background:rgba(255,255,255,.04);border-radius:14px;padding:14px;text-align:center;
-  border:1px solid rgba(255,255,255,.05);
-}
-.stat b{display:block;font-size:1.25rem;font-weight:800}
-.stat span{font-size:.75rem;color:var(--muted)}
+  /* Products */
+  .products .card h3 { color: var(--primary-dark); }
 
-/* BUTTONS */
-.btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  border:0;border-radius:12px;padding:12px 22px;font-weight:700;font-size:.95rem;cursor:pointer;
-  background:linear-gradient(135deg,var(--primary),var(--primary2));color:#fff;
-  box-shadow:0 4px 16px rgba(37,99,235,.4);transition:.2s;
-}
-.btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(37,99,235,.45)}
-.btn:active{transform:translateY(0)}
-.btn.secondary{background:rgba(255,255,255,.07);color:#e2e8f0;box-shadow:none;border:1px solid var(--line)}
-.btn.secondary:hover{background:rgba(255,255,255,.12)}
-.btn.dark{background:#0f172a}
-.btn.danger{background:rgba(239,68,68,.15);color:#fca5a5;box-shadow:none}
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+  /* Pricing / AMC */
+  .amc { background: var(--primary-dark); color: #fff; }
+  .amc h2 { color: #fff; }
+  .amc .section-sub { color: #cfe3ff; }
+  .plan { background: #fff; color: var(--text); }
+  .plan .price { font-size: 1.8rem; font-weight: 800; color: var(--primary); margin: 10px 0; }
+  .plan .price small { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
+  .plan.featured { outline: 3px solid var(--accent); }
+  .plan .tag { display: inline-block; background: var(--accent); color: #111827; font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin-bottom: 8px; }
 
-/* SECTIONS */
-.section{padding:64px 0}
-.section h2{font-size:1.75rem;font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
-.lead{color:var(--muted);margin-bottom:28px;font-size:1.05rem}
+  /* Booking form */
+  .book-wrap { display: grid; gap: 32px; grid-template-columns: 1fr 1.2fr; align-items: start; }
+  form { background: #fff; padding: 28px; border-radius: var(--radius); box-shadow: var(--shadow); }
+  .field { margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.93rem; }
+  input, select, textarea { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); border-color: transparent; }
+  textarea { min-height: 100px; resize: vertical; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-msg { margin-top: 12px; font-weight: 600; color: var(--success); display: none; }
+  .contact-card p { margin-bottom: 10px; }
+  .contact-card a.big { font-size: 1.15rem; font-weight: 700; }
 
-/* FEATURED / GRID */
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.product{
-  background:linear-gradient(180deg,var(--card2),var(--card));
-  border:1px solid var(--line);border-radius:var(--radius);
-  padding:20px;position:relative;overflow:hidden;
-  transition:transform .25s,border-color .25s,box-shadow .25s;
-}
-.product:hover{
-  transform:translateY(-4px);
-  border-color:rgba(59,130,246,.35);
-  box-shadow:0 16px 40px rgba(0,0,0,.35),0 0 0 1px rgba(59,130,246,.12);
-}
-.product::before{
-  content:'';position:absolute;inset:0;
-  background:linear-gradient(135deg,rgba(59,130,246,.1),transparent 55%);
-  opacity:0;transition:.25s;pointer-events:none;
-}
-.product:hover::before{opacity:1}
-.product .icon{font-size:2.2rem;margin-bottom:10px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.3))}
-.product .tag{
-  display:inline-block;font-size:.7rem;font-weight:700;padding:4px 8px;border-radius:6px;
-  background:var(--primary-soft);color:#93c5fd;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px;
-}
-.product h3{font-size:1.05rem;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
-.product .price{font-size:1.2rem;font-weight:800;color:#e2e8f0;margin-bottom:6px}
-.product .stock{font-size:.82rem;font-weight:600;margin-bottom:14px}
-.stock.in{color:#4ade80}.stock.low{color:#fbbf24}.stock.out{color:#f87171}
-.product-actions{display:flex;gap:8px;flex-wrap:wrap}
+  /* Footer */
+  footer { background: #0f172a; color: #cbd5e1; padding: 40px 0 24px; font-size: 0.95rem; }
+  footer h4 { color: #fff; margin-bottom: 10px; }
+  footer .cols { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  footer a { color: #cbd5e1; }
+  footer .copy { border-top: 1px solid #1e293b; margin-top: 28px; padding-top: 16px; text-align: center; font-size: 0.85rem; color: #94a3b8; }
 
-.catalog-tools{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
-.catalog-tools input,.catalog-tools select{
-  flex:1;min-width:160px;padding:12px 14px;border-radius:12px;
-  border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;
-}
-.catalog-tools input:focus,.catalog-tools select:focus{outline:none;border-color:rgba(59,130,246,.5);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+  /* WhatsApp floating button */
+  .wa-float { position: fixed; right: 20px; bottom: 20px; background: #25d366; color: #fff; padding: 12px 18px; border-radius: 999px; font-weight: 700; box-shadow: var(--shadow); z-index: 60; }
 
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
-.form{padding:28px}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.field{display:flex;flex-direction:column;gap:6px}
-.field.full{grid-column:1/-1}
-.field label{font-size:.85rem;font-weight:600;color:var(--muted)}
-.field input,.field select,.field textarea{
-  padding:12px 14px;border-radius:12px;border:1px solid var(--line);
-  background:var(--bg2);color:var(--text);font:inherit;transition:.2s;
-}
-.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:rgba(59,130,246,.5);box-shadow:0 0 0 3px rgba(59,130,246,.12)}
-.field textarea{min-height:100px;resize:vertical}
-.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
-.notice{
-  padding:14px 16px;border-radius:12px;background:var(--primary-soft);color:#93c5fd;margin:14px 0;font-size:.95rem;
-  border:1px solid rgba(59,130,246,.2);
-}
-.notice.hidden{display:none}
-.badge{
-  display:inline-block;padding:5px 12px;border-radius:999px;font-size:.8rem;font-weight:700;
-}
-.status-pending{background:rgba(234,179,8,.15);color:#fbbf24}
-.status-progress{background:rgba(59,130,246,.15);color:#60a5fa}
-.status-ready{background:rgba(34,197,94,.15);color:#4ade80}
-.status-completed{background:rgba(148,163,184,.12);color:#94a3b8}
-.status-cancelled{background:rgba(239,68,68,.15);color:#f87171}
-
-#visit{
-  position:fixed;bottom:20px;right:20px;z-index:40;width:min(380px,calc(100vw - 32px));
-  background:linear-gradient(165deg,#1e293b,#0f172a);
-  border:1px solid var(--line);border-radius:20px;padding:18px;
-  box-shadow:0 20px 50px rgba(0,0,0,.5);display:none;
-}
-#visit.open{display:block}
-#visit h3{font-size:1.05rem;margin-bottom:10px}
-#visitList{max-height:220px;overflow:auto;margin-bottom:12px}
-.visit-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.9rem}
-.visit-empty{
-  padding:20px;text-align:center;color:var(--muted);font-size:.9rem;
-  border:1px dashed var(--line);border-radius:var(--radius);background:rgba(255,255,255,.02);
-}
-.fab{
-  position:fixed;bottom:20px;right:20px;z-index:41;
-  width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;
-  background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-size:1.4rem;
-  box-shadow:0 8px 28px rgba(59,130,246,.45);display:grid;place-items:center;
-}
-.fab span{position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:.7rem;font-weight:800;
-  min-width:20px;height:20px;border-radius:999px;display:grid;place-items:center;padding:0 5px}
-
-/* Modal */
-.overlay{
-  position:fixed;inset:0;background:rgba(2,6,23,.82);backdrop-filter:blur(8px);
-  z-index:60;display:none;align-items:center;justify-content:center;padding:20px;
-}
-.overlay.open{display:flex}
-.modal{
-  background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:var(--shadow);
-  width:min(440px,100%);max-height:90vh;overflow:auto;
-}
-.big-icon{font-size:3rem;margin-bottom:12px}
-.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
-.detail-item{padding:12px;border-radius:12px;background:rgba(255,255,255,.04)}
-.detail-label{font-size:.75rem;color:var(--muted);margin-bottom:4px}
-.detail-value{font-weight:700}
-
-.footer{padding:48px 0;background:rgba(4,8,16,.9);color:var(--muted);border-top:1px solid var(--line);margin-top:20px}
-.footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
-.footer strong{color:var(--text)}
-
-@media(max-width:900px){
-  .grid{grid-template-columns:repeat(2,1fr)}
-  .hero-grid{grid-template-columns:1fr;gap:32px}
-  .form-grid{grid-template-columns:1fr}
-  .links{display:none}
-}
-@media(max-width:560px){
-  .grid{grid-template-columns:1fr}
-  .hero{padding:48px 0 40px}
-  .hero h1{font-size:1.95rem}
-  #visit{bottom:80px;right:12px;left:12px;width:auto}
-}
+  @media (max-width: 800px) {
+    .hero h1 { font-size: 2rem; }
+    .book-wrap { grid-template-columns: 1fr; }
+    .nav { flex-direction: column; align-items: flex-start; }
+    nav ul { gap: 14px; }
+    section { padding: 48px 0; }
+    .form-row { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<div class="bg-ambience" aria-hidden="true">
-  <div class="bg-orb o1"></div>
-  <div class="bg-orb o2"></div>
-  <div class="bg-orb o3"></div>
-</div>
 
-<header class="top">
-  <div class="wrap nav">
-    <div class="brand"><span class="logo-mark" aria-hidden="true">💻</span> KB <span>Computers</span></div>
-    <nav class="links">
-      <a href="#products">Products</a>
-      <a href="#catalogue">All Stock</a>
-      <a href="#repair">Repair Call</a>
-      <a href="#track">Track Repair</a>
-      <a href="#visit">Shop Visit</a>
+<!-- Header -->
+<header>
+  <div class="container nav">
+    <div class="logo">PC<span>Care</span> Hardware</div>
+    <nav>
+      <ul>
+        <li><a href="#services">Services</a></li>
+        <li><a href="#products">Products</a></li>
+        <li><a href="#areas">Areas</a></li>
+        <li><a href="#amc">AMC Plans</a></li>
+        <li><a href="#book">Book Service</a></li>
+        <li><a href="shop.html">Online Store</a></li>
+        <li><a href="#contact" class="nav-cta">Contact</a></li>
+      </ul>
     </nav>
   </div>
 </header>
 
-<main>
-  <!-- HERO -->
-  <section class="hero">
-    <div class="wrap hero-grid">
-      <div>
-        <div class="eyebrow">Computer Hardware • Sales • Service</div>
-        <h1>Buy hardware. Check <em>live stock</em>. Get your PC repaired.</h1>
-        <p>Browse available products before visiting the shop. Repair call logging is optional — track any existing repair using call number and mobile.</p>
-        <div class="hero-actions">
-          <a class="btn" href="#products">View Stock</a>
-          <a class="btn secondary" href="#track">Track Repair</a>
-        </div>
+<!-- Hero -->
+<section class="hero">
+  <div class="container">
+    <h1>Computer Hardware Sales & Expert Service</h1>
+    <p>Genuine laptops, desktops, components and printers — with fast on-site and in-shop repair for homes, schools, offices and factories across Rajapalayam, Sivakasi and Srivilliputhur.</p>
+    <div class="actions">
+      <a href="#book" class="btn btn-primary">Book a Service Visit</a>
+      <a href="#products" class="btn btn-outline">Browse Products</a>
+    </div>
+    <div class="badges">
+      <span class="badge">✔ Genuine parts</span>
+      <span class="badge">✔ Same-day repair (where possible)</span>
+      <span class="badge">✔ On-site visits</span>
+      <span class="badge">✔ Warranty on repairs</span>
+    </div>
+  </div>
+</section>
+
+<!-- Services -->
+<section id="services">
+  <div class="container">
+    <h2>Our Services</h2>
+    <p class="section-sub">Sales, repair and maintenance for every kind of computer setup.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="icon">🛒</div>
+        <h3>Hardware Sales</h3>
+        <p>New and refurbished laptops, desktops, monitors, UPS and networking gear from trusted brands, with bill and warranty.</p>
       </div>
-      <div class="hero-card">
-        <div class="label">Shop policy</div>
-        <strong>Pay at Shop</strong>
-        <p>Online payment is not enabled. Product purchases and repair payments are handled after visiting the shop.</p>
-        <div class="notice" style="margin:0">Repair call is optional. Check stock and add items to your private shop-visit list.</div>
-        <div class="stats">
-          <div class="stat"><b>Live</b><span>Shared Stock</span></div>
-          <div class="stat"><b>Private</b><span>Your Cart</span></div>
-        </div>
+      <div class="card">
+        <div class="icon">🔧</div>
+        <h3>Repair & Troubleshooting</h3>
+        <ul>
+          <li>Laptop & desktop repair</li>
+          <li>Screen, keyboard & battery replacement</li>
+          <li>Motherboard & power issues</li>
+          <li>Data recovery</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="icon">🧹</div>
+        <h3>Maintenance</h3>
+        <p>Deep cleaning, thermal paste replacement, OS installation, driver updates, antivirus and performance tune-ups.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🏢</div>
+        <h3>Business & Office Support</h3>
+        <p>Networking, CCTV-ready PCs, printer & scanner service, and bulk setup for schools, shops and offices.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🏠</div>
+        <h3>On-Site Visits</h3>
+        <p>Our technician visits your home or office for printers, network issues and desktop repairs.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🛡️</div>
+        <h3>AMC (Annual Maintenance)</h3>
+        <p>Scheduled check-ups and priority support at a fixed yearly cost. See plans below.</p>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- FEATURED -->
-  <section id="products" class="section">
-    <div class="wrap">
-      <h2>Featured Products</h2>
-      <p class="lead">Quick look at available hardware. Stock updates live for everyone.</p>
-      <div id="featuredGrid" class="grid"></div>
-      <div class="actions" style="margin-top:24px">
-        <button class="btn secondary" type="button" id="viewAllProducts">View Full Catalogue →</button>
+<!-- Products -->
+<section id="products" class="products" style="background:#fff">
+  <div class="container">
+    <h2>Products We Sell</h2>
+    <p class="section-sub">Ask for current prices — stock and rates change often.</p>
+    <div class="grid">
+      <div class="card"><h3>Laptops</h3><p>Business, student and gaming models from HP, Dell, Lenovo, Asus and Acer.</p></div>
+      <div class="card"><h3>Desktops & Assembly</h3><p>Custom-built PCs for office, editing, gaming and CCTV use.</p></div>
+      <div class="card"><h3>Components</h3><p>Processors, motherboards, RAM, SSD/HDD, graphics cards and power supplies.</p></div>
+      <div class="card"><h3>Printers & Scanners</h3><p>Inkjet, laser and multifunction printers, plus cartridges and toner.</p></div>
+      <div class="card"><h3>Monitors & Accessories</h3><p>Monitors, keyboards, mice, webcams, headsets and cables.</p></div>
+      <div class="card"><h3>Networking & UPS</h3><p>Routers, switches, Wi-Fi extenders, UPS units and batteries.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Service Areas -->
+<section id="areas" class="areas">
+  <div class="container">
+    <h2>Areas We Serve</h2>
+    <p class="section-sub">Select a city to see the localities covered by our technicians.</p>
+
+    <div class="city-tabs" role="tablist">
+      <button class="city-tab active" data-city="rajapalayam">Rajapalayam</button>
+      <button class="city-tab" data-city="sivakasi">Sivakasi</button>
+      <button class="city-tab" data-city="srivilliputhur">Srivilliputhur</button>
+    </div>
+
+    <div class="city-panel active" id="rajapalayam">
+      <h3>Rajapalayam</h3>
+      <div class="area-list">
+        <span class="area-chip">Town Centre</span>
+        <span class="area-chip">Madurai Road</span>
+        <span class="area-chip">Thenkasi Road</span>
+        <span class="area-chip">Srivilliputhur Road</span>
+        <span class="area-chip">Sathur Road</span>
+        <span class="area-chip">Ambalapuram</span>
+        <span class="area-chip">Mill Area</span>
+      </div>
+      <div class="info-box">Same-day on-site visits within Rajapalayam town. Shop walk-ins welcome during business hours.</div>
+    </div>
+
+    <div class="city-panel" id="sivakasi">
+      <h3>Sivakasi</h3>
+      <div class="area-list">
+        <span class="area-chip">Sivakasi Town</span>
+        <span class="area-chip">Kamaraj Nagar</span>
+        <span class="area-chip">Sattur Road</span>
+        <span class="area-chip">Thiruthangal Road</span>
+        <span class="area-chip">Virudhunagar Road</span>
+        <span class="area-chip">Industrial Estate</span>
+      </div>
+      <div class="info-box">Business and factory AMC visits available across Sivakasi, including printing-press and office setups.</div>
+    </div>
+
+    <div class="city-panel" id="srivilliputhur">
+      <h3>Srivilliputhur</h3>
+      <div class="area-list">
+        <span class="area-chip">Srivilliputhur Town</span>
+        <span class="area-chip">Temple Car Street</span>
+        <span class="area-chip">Rajapalayam Road</span>
+        <span class="area-chip">Sattur Road</span>
+        <span class="area-chip">Villages nearby</span>
+      </div>
+      <div class="info-box">Home and school visits in Srivilliputhur; please call ahead for outlying villages.</div>
+    </div>
+  </div>
+</section>
+
+<!-- AMC Plans -->
+<section id="amc" class="amc">
+  <div class="container">
+    <h2>Annual Maintenance Plans</h2>
+    <p class="section-sub">Fixed yearly cost. Prices are indicative — confirm with us.</p>
+    <div class="grid">
+      <div class="card plan">
+        <h3>Home Care</h3>
+        <div class="price">₹2,999 <small>/ year</small></div>
+        <ul>
+          <li>2 preventive check-ups</li>
+          <li>Software & virus cleanup</li>
+          <li>Phone/WhatsApp support</li>
+        </ul>
+      </div>
+      <div class="card plan featured">
+        <span class="tag">MOST POPULAR</span>
+        <h3>Office Pro</h3>
+        <div class="price">₹7,999 <small>/ year</small></div>
+        <ul>
+          <li>4 on-site check-ups</li>
+          <li>Up to 5 PCs / laptops</li>
+          <li>Priority same-day support</li>
+          <li>Printer servicing included</li>
+        </ul>
+      </div>
+      <div class="card plan">
+        <h3>Business Plus</h3>
+        <div class="price">Custom <small>quote</small></div>
+        <ul>
+          <li>Networking & server care</li>
+          <li>Unlimited visits</li>
+          <li>Dedicated technician</li>
+        </ul>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- FULL CATALOGUE -->
-  <section id="catalogue" class="section" style="display:none;padding-top:24px">
-    <div class="wrap">
-      <h2>All Products</h2>
-      <p class="lead">Search and filter our complete catalogue.</p>
-      <div class="catalog-tools">
-        <input id="catalogSearch" type="search" placeholder="🔎 Search products, ID or tag...">
-        <select id="catalogStock">
-          <option value="all">All stock</option>
-          <option value="in">In stock</option>
-          <option value="low">Limited stock</option>
-          <option value="out">Out of stock</option>
+<!-- Booking + Contact -->
+<section id="book">
+  <div class="container book-wrap">
+    <div>
+      <h2>Book a Service Visit</h2>
+      <p class="section-sub">Tell us what's wrong and where you are. We'll confirm the visit time by phone.</p>
+      <div class="card contact-card" id="contact">
+        <p><strong>Shop address:</strong> <span id="shopAddress">[Your shop address], Rajapalayam, Tamil Nadu</span></p>
+        <p><strong>Phone:</strong> <a class="big" href="tel:+919999999999">+91 99999 99999</a></p>
+        <p><strong>WhatsApp:</strong> <a href="https://wa.me/919999999999" target="_blank" rel="noopener">Chat with us</a></p>
+        <p><strong>Email:</strong> <a href="mailto:info@example.com">info@example.com</a></p>
+        <p><strong>Hours:</strong> Mon–Sat, 9:30 AM – 8:30 PM · Sun by appointment</p>
+      </div>
+    </div>
+
+    <form id="bookingForm">
+      <div class="form-row">
+        <div class="field">
+          <label for="name">Full name *</label>
+          <input id="name" name="name" required placeholder="Your name">
+        </div>
+        <div class="field">
+          <label for="phone">Mobile *</label>
+          <input id="phone" name="phone" type="tel" required pattern="[0-9]{10}" placeholder="10-digit number">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label for="city">City *</label>
+          <select id="city" name="city" required>
+            <option value="">Select city</option>
+            <option>Rajapalayam</option>
+            <option>Sivakasi</option>
+            <option>Srivilliputhur</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="area">Area / locality</label>
+          <input id="area" name="area" placeholder="e.g. Madurai Road">
+        </div>
+      </div>
+      <div class="field">
+        <label for="service">Service needed *</label>
+        <select id="service" name="service" required>
+          <option value="">Select service</option>
+          <option>Buy a new computer / laptop</option>
+          <option>Laptop / desktop repair</option>
+          <option>Printer / scanner service</option>
+          <option>Network / Wi-Fi issue</option>
+          <option>Data recovery</option>
+          <option>AMC enquiry</option>
+          <option>Other</option>
         </select>
       </div>
-      <div id="productGrid" class="grid"></div>
-      <div id="catalogPage" style="display:flex;justify-content:center;gap:10px;margin-top:24px;flex-wrap:wrap"></div>
-    </div>
-  </section>
-
-  <!-- REPAIR -->
-  <section id="repair" class="section">
-    <div class="wrap">
-      <h2>Repair Call</h2>
-      <p class="lead">Create a repair call only if you need service tracking. Not required for product shopping.</p>
-      <div class="card form">
-        <form id="repairForm">
-          <div class="form-grid">
-            <div class="field"><label for="rName">Customer Name</label><input id="rName" name="name" maxlength="80" required autocomplete="name"></div>
-            <div class="field"><label for="rPhone">Mobile Number</label><input id="rPhone" name="phone" inputmode="numeric" maxlength="10" required autocomplete="tel"></div>
-            <div class="field"><label for="rDevice">Device</label><input id="rDevice" name="device" maxlength="120" placeholder="Laptop / Desktop / Printer" required></div>
-            <div class="field"><label for="rPriority">Priority</label><select id="rPriority" name="priority"><option value="Normal">Normal</option><option value="Urgent">Urgent</option></select></div>
-            <div class="field full"><label for="rProblem">Problem / Service Required</label><textarea id="rProblem" name="problem" maxlength="1000" required></textarea></div>
-          </div>
-          <div class="actions">
-            <button class="btn" type="submit">Create Repair Call</button>
-            <a class="btn secondary" href="#track">Already have a call? Track it</a>
-          </div>
-        </form>
-        <div id="repairCreated" class="notice hidden"></div>
+      <div class="field">
+        <label for="visit">Preferred visit</label>
+        <select id="visit" name="visit">
+          <option>Visit the shop</option>
+          <option>Technician to visit my location</option>
+        </select>
       </div>
-    </div>
-  </section>
-
-  <!-- TRACK -->
-  <section id="track" class="section">
-    <div class="wrap">
-      <h2>Track Repair</h2>
-      <p class="lead">Check the latest status. Internal notes are not shown to customers.</p>
-      <div class="card form">
-        <div class="form-grid">
-          <div class="field"><label for="trackId">Repair Call Number</label><input id="trackId" maxlength="32" placeholder="Example: KB-XXXXXXXXXX" autocomplete="off"></div>
-          <div class="field"><label for="trackPhone">Mobile Number</label><input id="trackPhone" inputmode="numeric" maxlength="10" placeholder="Mobile used while logging" autocomplete="tel"></div>
-        </div>
-        <div class="actions"><button class="btn" type="button" id="trackBtn">Track Status</button></div>
-        <div id="trackResult" class="track-result"></div>
+      <div class="field">
+        <label for="details">Describe the problem</label>
+        <textarea id="details" name="details" placeholder="Model, error message, when it started..."></textarea>
       </div>
-    </div>
-  </section>
-
-  <!-- VISIT LIST -->
-  <section id="visit" class="section">
-    <div class="wrap">
-      <h2>Shop Visit List</h2>
-      <p class="lead">Private to your browser. Add products you want to check or buy when you visit.</p>
-      <div id="visitList" class="card form"></div>
-    </div>
-  </section>
-</main>
-
-<div class="visit-bar">
-  <div class="visit-inner">
-    <div>
-      <div class="visit-count" id="visitCount">0 items in shop visit list</div>
-      <div class="small" style="opacity:.7">Bring this list to the shop</div>
-    </div>
-    <button class="btn" type="button" id="waBtn">Send List on WhatsApp</button>
+      <button type="submit" class="btn btn-primary" style="width:100%">Submit Request</button>
+      <p class="form-msg" id="formMsg">Thank you! We'll call you shortly to confirm.</p>
+    </form>
   </div>
-</div>
+</section>
 
-<footer class="footer">
-  <div class="wrap">
-    <strong>KB Computers</strong>
-    <p class="small" style="margin-top:8px">Hardware sales &amp; repair service. Stock is shared live. Your shop-visit list stays private on this device.</p>
+<footer>
+  <div class="container">
+    <div class="cols">
+      <div>
+        <h4>PCCare Hardware</h4>
+        <p>Sales & service for computers, printers and networks in Rajapalayam, Sivakasi and Srivilliputhur.</p>
+      </div>
+      <div>
+        <h4>Quick Links</h4>
+        <p><a href="#services">Services</a></p>
+        <p><a href="#products">Products</a></p>
+        <p><a href="#areas">Areas</a></p>
+        <p><a href="#amc">AMC Plans</a></p>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <p>+91 99999 99999</p>
+        <p>info@example.com</p>
+      </div>
+    </div>
+    <div class="copy">© <span id="year"></span> PCCare Hardware. All rights reserved.</div>
   </div>
 </footer>
 
-<div id="productDetailOverlay" class="product-detail-overlay" role="dialog" aria-modal="true">
-  <div class="product-detail">
-    <div class="row" style="align-items:center;margin-bottom:8px">
-      <h2 id="detailTitle" style="flex:1;margin:0;font-size:1.3rem"></h2>
-      <button class="btn secondary" type="button" id="closeProductDetail" style="width:auto;padding:8px 14px">Close</button>
-    </div>
-    <div id="productDetailBody"></div>
-  </div>
-</div>
+<a class="wa-float" href="https://wa.me/919999999999" target="_blank" rel="noopener">WhatsApp</a>
 
 <script>
-'use strict';
-
-/*
-  KB Computers – Frontend (GitHub Pages + Cloudflare Worker)
-  ---------------------------------------------------------
-  - Cart (shop visit list) → stays in browser localStorage (private)
-  - Product stock          → shared via Cloudflare D1
-  - Repair calls           → shared via Cloudflare D1
-*/
-
-(function () {
-  // ========== CONFIG – CHANGE THIS ==========
-  // After you deploy the Worker, paste the URL here
-const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
-  // ==========================================
-
-  const WA_NUMBER = "919843162978";
-  const CART_KEY = "kb_cart_local_v1";
-  const MAX_NAME = 80;
-  const MAX_PHONE = 10;
-  const MAX_TEXT = 1000;
-  const MAX_QTY = 99;
-
-  // ---------- Safe utilities ----------
-  function safeJsonRead(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw === null || typeof raw !== "string" || raw.length > 500000) return fallback;
-      const value = JSON.parse(raw);
-      return value ?? fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  function safeJsonWrite(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
-    } catch (_) {
-      alert("Browser storage is unavailable. Please enable site storage.");
-      return false;
-    }
-  }
-
-  function cleanText(value, max = MAX_TEXT) {
-    return String(value ?? "")
-      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-      .trim()
-      .slice(0, max);
-  }
-
-  function cleanName(value) {
-    return cleanText(value, MAX_NAME).replace(/[^\p{L}\p{N} .'\-]/gu, "");
-  }
-
-  function cleanPhone(value) {
-    return String(value ?? "").replace(/\D/g, "").slice(-MAX_PHONE);
-  }
-
-  function validIndianMobile(phone) {
-    return typeof phone === "string" && /^[6-9]\d{9}$/.test(phone);
-  }
-
-  function money(n) {
-    const num = Number(n);
-    return "₹" + (Number.isFinite(num) ? Math.max(0, Math.floor(num)) : 0).toLocaleString("en-IN");
-  }
-
-  function stockInfo(n) {
-    const qty = Number.isFinite(Number(n)) ? Math.max(0, Math.floor(Number(n))) : 0;
-    if (qty <= 0) return ["out", "Out of Stock"];
-    if (qty <= 3) return ["limited", "Limited Stock • " + qty + " left"];
-    return ["in", "In Stock • " + qty + " available"];
-  }
-
-  function el(id) {
-    const node = document.getElementById(id);
-    if (!node) throw new Error("Missing element: " + id);
-    return node;
-  }
-
-  // ---------- Cart (private – localStorage) ----------
-  function getCart() {
-    const raw = safeJsonRead(CART_KEY, []);
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((x) => x && typeof x.id === "string")
-      .map((x) => ({
-        id: cleanText(x.id, 40),
-        name: cleanText(x.name, 120),
-        price: Math.max(0, Math.floor(Number(x.price) || 0)),
-        qty: Math.min(MAX_QTY, Math.max(1, Math.floor(Number(x.qty) || 1))),
-      }))
-      .filter((x) => x.id && x.qty > 0);
-  }
-
-  function setCart(c) {
-    if (!Array.isArray(c)) return false;
-    return safeJsonWrite(CART_KEY, c);
-  }
-
-  // ---------- Products (shared – from API) ----------
-  let productsCache = [];
-
-  async function fetchProducts() {
-    try {
-      const res = await fetch(API_BASE + "/products", { method: "GET" });
-      if (!res.ok) throw new Error("Failed to load products");
-      const data = await res.json();
-      productsCache = Array.isArray(data) ? data : [];
-      return productsCache;
-    } catch (err) {
-      console.error(err);
-      productsCache = [];
-      return [];
-    }
-  }
-
-  // ---------- Render ----------
-  function createButton(text, className, handler, disabled) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn" + (className ? " " + className : "");
-    b.textContent = text;
-    b.disabled = !!disabled;
-    b.addEventListener("click", handler, { passive: true });
-    return b;
-  }
-
-  let cataloguePage=1, cataloguePerPage=12;
-  function makeProductCard(p){
-    const [cls,label]=stockInfo(p.stock), article=document.createElement("article"); article.className="card product";
-    const icon=document.createElement("div");icon.className="icon";icon.textContent=p.icon||"🖥️";
-    const tag=document.createElement("div");tag.className="muted small";tag.textContent=p.tag||"";
-    const name=document.createElement("h3");name.textContent=p.name;
-    const price=document.createElement("div");price.className="price";price.textContent=money(p.price);
-    const stock=document.createElement("div");stock.className="stock "+cls;stock.textContent=label;
-    const actions=document.createElement("div");actions.className="product-actions";
-    actions.append(createButton("View Details","secondary",()=>showProductDetails(p.id)));
-    actions.append(createButton(p.stock<=0?"Unavailable":"Add to Visit","",()=>addToVisit(p.id),p.stock<=0));
-    article.append(icon,tag,name,price,stock,actions);return article;
-  }
-  function renderFeatured(){const g=el("featuredGrid");g.replaceChildren();productsCache.slice(0,8).forEach(p=>g.append(makeProductCard(p)))}
-  function filteredCatalogue(){const q=el("catalogSearch").value.trim().toLowerCase(),f=el("catalogStock").value;return productsCache.filter(p=>{const text=[p.name,p.id,p.tag].map(v=>String(v||"").toLowerCase()).join(" "),stock=Number(p.stock)||0;return (!q||text.includes(q))&&(f==="all"||(f==="in"&&stock>3)||(f==="low"&&stock>0&&stock<=3)||(f==="out"&&stock<=0))})}
-  function renderProducts(){const list=filteredCatalogue(),pages=Math.max(1,Math.ceil(list.length/cataloguePerPage));cataloguePage=Math.min(cataloguePage,pages);const from=(cataloguePage-1)*cataloguePerPage;const grid=el("productGrid");grid.replaceChildren();list.slice(from,from+cataloguePerPage).forEach(p=>grid.append(makeProductCard(p)));const nav=el("catalogPage");nav.replaceChildren();if(pages>1){const prev=createButton("← Previous","secondary",()=>{cataloguePage--;renderProducts();});prev.disabled=cataloguePage===1;const info=document.createElement("span");info.className="small";info.style.padding="10px";info.textContent=`Page ${cataloguePage} of ${pages}`;const next=createButton("Next →","secondary",()=>{cataloguePage++;renderProducts();});next.disabled=cataloguePage===pages;nav.append(prev,info,next)}}
-  function showProductDetails(id){const p=productsCache.find(x=>x.id===id);if(!p)return;el("detailTitle").textContent=p.name||"Product Details";const b=el("productDetailBody");b.replaceChildren();const icon=document.createElement("div");icon.className="big-icon";icon.textContent=p.icon||"📦";b.append(icon);const tag=document.createElement("div");tag.className="muted small";tag.textContent=p.tag||"Computer Hardware";b.append(tag);const grid=document.createElement("div");grid.className="detail-grid";[["Product ID",p.id],["Price",money(p.price)],["Availability",stockInfo(p.stock)[1]],["Stock",String(p.stock)]].forEach(([l,v])=>{const x=document.createElement("div");x.className="detail-item";const a=document.createElement("div");a.className="detail-label";a.textContent=l;const c=document.createElement("div");c.className="detail-value";c.textContent=v;x.append(a,c);grid.append(x)});b.append(grid);const actions=document.createElement("div");actions.className="product-actions";actions.append(createButton(p.stock>0?"Add to Visit":"Unavailable","",()=>addToVisit(p.id),p.stock<=0));b.append(actions);el("productDetailOverlay").classList.add("open")}
-  function closeProductDetails(){el("productDetailOverlay").classList.remove("open")}
-
-  function addToVisit(id) {
-    const p = productsCache.find((x) => x.id === id);
-    if (!p || p.stock <= 0) return;
-
-    const cart = getCart();
-    const found = cart.find((x) => x.id === id);
-    if (found) {
-      found.qty = Math.min(found.qty + 1, p.stock, MAX_QTY);
-    } else {
-      cart.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
-    }
-    setCart(cart);
-    renderCart();
-  }
-
-  function removeVisit(id) {
-    setCart(getCart().filter((x) => x.id !== id));
-    renderCart();
-  }
-
-  function renderCart() {
-    const cart = getCart();
-    const container = el("visitList");
-    const count = cart.reduce((sum, x) => sum + x.qty, 0);
-    el("visitCount").textContent =
-      count + " item" + (count === 1 ? "" : "s") + " in shop visit list";
-
-    container.replaceChildren();
-    if (cart.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty";
-      empty.textContent =
-        "No products added yet. Browse stock above and add what you want to check at the shop.";
-      container.append(empty);
-      return;
-    }
-
-    const wrap = document.createElement("div");
-    wrap.className = "table-wrap";
-    const table = document.createElement("table");
-    table.className = "table";
-
-    const head = table.createTHead().insertRow();
-    ["Product", "Qty", "Price", ""].forEach((t) => {
-      const th = document.createElement("th");
-      th.textContent = t;
-      head.append(th);
+  // City tabs
+  document.querySelectorAll('.city-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.city-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.city-panel').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.city).classList.add('active');
     });
+  });
 
-    const body = table.createTBody();
-    for (const item of cart) {
-      const row = body.insertRow();
-      row.insertCell().textContent = item.name;
-      row.insertCell().textContent = String(item.qty);
-      row.insertCell().textContent = money(item.price * item.qty);
-      const actionCell = row.insertCell();
-      actionCell.append(createButton("Remove", "danger", () => removeVisit(item.id)));
-    }
+  // Booking form: validates, then shows confirmation.
+  // Connect to a backend or form service (or WhatsApp link) before going live.
+  document.getElementById('bookingForm').addEventListener('submit', e => {
+    e.preventDefault();
+    document.getElementById('formMsg').style.display = 'block';
+    e.target.reset();
+  });
 
-    wrap.append(table);
-    container.append(wrap);
-  }
-
-  // ---------- WhatsApp + Stock Reserve ----------
-  async function sendVisitWhatsApp() {
-    const cart = getCart();
-    if (cart.length === 0) {
-      alert("Add at least one product to the shop visit list.");
-      return;
-    }
-
-    const btn = el("waBtn");
-    btn.disabled = true;
-    btn.textContent = "Reserving stock...";
-
-    try {
-      // 1. Reserve stock on the shared database
-      const res = await fetch(API_BASE + "/stock/reserve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: cart.map((x) => ({ id: x.id, qty: x.qty })),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        alert(data.error || "Could not reserve stock. Please try again.");
-        // Refresh products so user sees latest stock
-        await fetchProducts();
-        renderProducts();
-        return;
-      }
-
-      // 2. Open WhatsApp
-      const lines = [
-        "KB Computers - Shop Visit Request",
-        "",
-        ...cart.map((x) => x.name + " x " + x.qty + " = " + money(x.price * x.qty)),
-        "",
-        "Payment will be made at the shop.",
-      ];
-      const url =
-        "https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(lines.join("\n"));
-
-      const popup = window.open(url, "_blank", "noopener,noreferrer");
-      if (popup) {
-        setCart([]);
-        renderCart();
-        // Refresh stock for everyone
-        await fetchProducts();
-        renderProducts();
-      } else {
-        alert("WhatsApp could not be opened. Stock was reserved but list was not cleared.");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Network error. Please check your connection and try again.");
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Send List on WhatsApp";
-    }
-  }
-
-  // ---------- Repair ----------
-  async function createRepair(event) {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const name = cleanName(el("rName").value);
-    const phone = cleanPhone(el("rPhone").value);
-    const device = cleanText(el("rDevice").value, 120);
-    const problem = cleanText(el("rProblem").value, MAX_TEXT);
-    const priority = el("rPriority").value === "Urgent" ? "Urgent" : "Normal";
-
-    if (name.length < 2) {
-      alert("Please enter a valid customer name.");
-      return;
-    }
-    if (!validIndianMobile(phone)) {
-      alert("Please enter a valid 10-digit Indian mobile number starting with 6-9.");
-      return;
-    }
-    if (device.length < 2) {
-      alert("Please enter the device.");
-      return;
-    }
-    if (problem.length < 3) {
-      alert("Please describe the problem.");
-      return;
-    }
-
-    const submitBtn = el("repairForm").querySelector('button[type="submit"]');
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Creating...";
-
-    try {
-      const res = await fetch(API_BASE + "/repairs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone, device, problem, priority }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        alert(data.error || "Could not create repair call.");
-        return;
-      }
-
-      const out = el("repairCreated");
-      out.replaceChildren();
-      out.classList.remove("hidden");
-
-      const strong = document.createElement("strong");
-      strong.textContent = "Repair call created: " + data.id;
-      out.append(strong, document.createElement("br"));
-
-      const msg = document.createElement("span");
-      msg.textContent =
-        "Status: Awaiting Accessories — repair work will not start until the device/accessories are received at the shop.";
-      out.append(msg, document.createElement("br"));
-
-      const save = document.createElement("span");
-      save.textContent =
-        "Save the call number and use it with the same mobile number to track.";
-      out.append(save);
-
-      el("repairForm").reset();
-    } catch (err) {
-      console.error(err);
-      alert("Network error. Please try again.");
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Create Repair Call";
-    }
-  }
-
-  async function trackRepair() {
-    const id = cleanText(el("trackId").value, 32).toUpperCase();
-    const phone = cleanPhone(el("trackPhone").value);
-    const out = el("trackResult");
-    out.replaceChildren();
-
-    if (!id || !validIndianMobile(phone)) {
-      const n = document.createElement("div");
-      n.className = "notice";
-      n.textContent = "Enter a valid repair call number and 10-digit mobile number.";
-      out.append(n);
-      return;
-    }
-
-    try {
-      const res = await fetch(
-        API_BASE + "/repairs/track?id=" + encodeURIComponent(id) + "&phone=" + encodeURIComponent(phone)
-      );
-      const data = await res.json();
-
-      if (!res.ok) {
-        const n = document.createElement("div");
-        n.className = "notice";
-        n.style.background = "#fff1f2";
-        n.style.color = "#9f1239";
-        n.textContent = data.error || "No matching repair call found.";
-        out.append(n);
-        return;
-      }
-
-      const statusClass =
-        data.status === "Awaiting Accessories"
-          ? "status-pending"
-          : data.status === "In Progress"
-          ? "status-progress"
-          : data.status === "Ready for Pickup"
-          ? "status-ready"
-          : data.status === "Completed"
-          ? "status-completed"
-          : data.status === "Cancelled"
-          ? "status-cancelled"
-          : "status-pending";
-
-      const statusMsg =
-        data.status === "Awaiting Accessories"
-          ? "Repair call is logged. Please bring the required device/accessories to the shop. Repair work has not started yet."
-          : data.status === "In Progress"
-          ? "Your device is currently being repaired at the shop."
-          : data.status === "Ready for Pickup"
-          ? "Repair is complete. Your device is ready for pickup at the shop."
-          : data.status === "Completed"
-          ? "This repair has been completed and closed."
-          : data.status === "Cancelled"
-          ? (data.problem && data.problem.includes("Cancelled:") 
-              ? "This repair call was cancelled. Reason: " + data.problem.split("Cancelled:").pop().trim()
-              : "This repair call was cancelled. Please contact the shop for details.")
-          : "Status: " + (data.status || "Unknown");
-
-      const card = document.createElement("div");
-      card.className = "card form";
-      card.style.boxShadow = "none";
-
-      const top = document.createElement("div");
-      top.style.cssText =
-        "display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap";
-
-      const strong = document.createElement("strong");
-      strong.textContent = data.id;
-
-      const pill = document.createElement("span");
-      pill.className = "status-pill " + statusClass;
-      pill.textContent = data.status;
-
-      top.append(strong, pill);
-
-      const p = document.createElement("p");
-      p.append(
-        document.createTextNode(data.name),
-        document.createElement("br"),
-        document.createTextNode(data.device)
-      );
-
-      const logged = document.createElement("p");
-      logged.className = "muted";
-      logged.textContent = "Logged: " + new Date(data.created).toLocaleString("en-IN");
-
-      const notice = document.createElement("div");
-      notice.className = "notice";
-      notice.textContent = statusMsg;
-
-      card.append(top, p, logged, notice);
-      out.append(card);
-    } catch (err) {
-      console.error(err);
-      const n = document.createElement("div");
-      n.className = "notice";
-      n.style.background = "#fff1f2";
-      n.style.color = "#9f1239";
-      n.textContent = "Network error. Please try again.";
-      out.append(n);
-    }
-  }
-
-  // ---------- Init ----------
-  async function init() {
-    el("repairForm").addEventListener("submit", createRepair);
-    el("trackBtn").addEventListener("click", trackRepair);
-    el("waBtn").addEventListener("click", sendVisitWhatsApp);
-
-    renderCart();
-    await fetchProducts();
-    renderFeatured();
-    renderProducts();
-  }
-
-  if (document.readyState === "loading") {
-    el("viewAllProducts").addEventListener("click",()=>{el("catalogue").style.display="block";el("catalogue").scrollIntoView({behavior:"smooth"});});
-  el("catalogSearch").addEventListener("input",()=>{cataloguePage=1;renderProducts()});
-  el("catalogStock").addEventListener("change",()=>{cataloguePage=1;renderProducts()});
-  el("closeProductDetail").addEventListener("click",closeProductDetails);
-  el("productDetailOverlay").addEventListener("click",e=>{if(e.target===el("productDetailOverlay"))closeProductDetails()});
-  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeProductDetails()});
-  document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
-})();
+  document.getElementById('year').textContent = new Date().getFullYear();
 </script>
 </body>
 </html>
