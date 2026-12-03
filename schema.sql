@@ -32,3 +32,38 @@ INSERT OR IGNORE INTO products (id, name, price, icon, tag, stock) VALUES
   ('p2', '1TB NVMe SSD', 5499, '💾', 'Fast', 3),
   ('p3', 'Wireless Keyboard & Mouse', 899, '⌨️', 'Value', 8),
   ('p4', '650W Power Supply', 3499, '⚡', 'Build', 2);
+
+-- Orders (cash and online). Safe to re-run.
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  rzp_order_id TEXT DEFAULT '',
+  items TEXT NOT NULL,
+  subtotal INTEGER NOT NULL,
+  delivery_fee INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'INR',
+  payment_method TEXT NOT NULL,
+  delivery_type TEXT NOT NULL DEFAULT 'pickup',
+  address TEXT DEFAULT '',
+  city TEXT DEFAULT '',
+  pin TEXT DEFAULT '',
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  customer_email TEXT DEFAULT '',
+  status TEXT NOT NULL,
+  created TEXT NOT NULL,
+  payment_id TEXT DEFAULT '',
+  paid_at TEXT DEFAULT '',
+  courier TEXT DEFAULT '',
+  consignment_no TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_orders_rzp ON orders(rzp_order_id);
+CREATE INDEX IF NOT EXISTS idx_orders_id_phone ON orders(id, customer_phone);
+
+-- Per-IP request counters for rate limiting (keys are hashed; no raw IPs stored).
+CREATE TABLE IF NOT EXISTS rate_limits (
+  k TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_window ON rate_limits(window_start);

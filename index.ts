@@ -78,18 +78,110 @@ function makeId(): string {
   );
 }
 
+/**
+ * Constant-time compare. `a` is the value sent by the client, `b` the secret.
+ * The loop always runs over the client's length, so the time taken does not
+ * reveal how long the secret is (the old version returned early on a length mismatch).
+ */
 function timingSafeEqual(a: string, b: string): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const encoder = new TextEncoder();
   const bufA = encoder.encode(a);
   const bufB = encoder.encode(b);
-  if (bufA.byteLength !== bufB.byteLength) return false;
-  // Constant-time compare
-  let diff = 0;
+  if (bufA.byteLength === 0 || bufB.byteLength === 0) return false;
+  let diff = bufA.byteLength ^ bufB.byteLength;
   for (let i = 0; i < bufA.byteLength; i++) {
-    diff |= bufA[i] ^ bufB[i];
+    diff |= bufA[i] ^ bufB[i % bufB.byteLength];
   }
   return diff === 0;
+}
+
+// ---------- Security headers (added to every API response) ----------
+
+const SECURITY_HEADERS: Record<string, string> = {
+  // The API only returns JSON, so nothing should ever render or frame it.
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  // Blocks other sites from embedding responses via <img>/<script>; normal CORS fetches are unaffected.
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+function withSecurityHeaders(res: Response): Response {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  // Responses contain stock, orders and customer data: never cache them.
+  if (!out.headers.has("Cache-Control")) out.headers.set("Cache-Control", "no-store");
+  // Access-Control-Allow-Origin changes with the Origin header.
+  out.headers.append("Vary", "Origin");
+  return out;
+}
+
+// ---------- Rate limiting (per IP, stored in D1 table `rate_limits`) ----------
+
+type LimitRule = { bucket: string; limit: number; windowSec: number };
+
+const RULE_TRACK: LimitRule = { bucket: "track", limit: 15, windowSec: 600 };      // 15 lookups / 10 min
+const RULE_CREATE: LimitRule = { bucket: "create", limit: 10, windowSec: 600 };    // 10 orders/repairs/reserves / 10 min
+const RULE_VERIFY: LimitRule = { bucket: "verify", limit: 20, windowSec: 600 };
+const RULE_AUTH_FAIL: LimitRule = { bucket: "authfail", limit: 10, windowSec: 900 }; // 10 wrong passwords / 15 min
+
+function limitRuleFor(method: string, path: string): LimitRule | null {
+  if (path === "/repairs/track" || path === "/orders/track") return RULE_TRACK;
+  if (method === "POST" && ["/repairs", "/orders", "/payments/order", "/stock/reserve"].includes(path))
+    return RULE_CREATE;
+  if (method === "POST" && path === "/payments/verify") return RULE_VERIFY;
+  // /products and /payments/webhook (Razorpay servers, signature-checked) are not limited.
+  return null;
+}
+
+function isProtectedPath(path: string): boolean {
+  return path.startsWith("/admin/") || path.startsWith("/staff/");
+}
+
+/** Raw IPs are never stored – only a SHA-256 hash of bucket + IP. */
+async function limitKey(request: Request, bucket: string): Promise<string> {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bucket + "|" + ip));
+  const hex = [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return bucket + ":" + hex;
+}
+
+function windowStart(rule: LimitRule, now: number): number {
+  return now - (now % rule.windowSec);
+}
+
+/** Counts this request and returns the new count for the current window. */
+async function hitLimit(env: Env, key: string, rule: LimitRule, now: number): Promise<number> {
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (k, window_start, count) VALUES (?1, ?2, 1)
+     ON CONFLICT(k) DO UPDATE SET
+       count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
+       window_start = excluded.window_start
+     RETURNING count`
+  )
+    .bind(key, windowStart(rule, now))
+    .first<{ count: number }>();
+  return row?.count ?? 1;
+}
+
+/** Reads the current count without adding to it. */
+async function peekLimit(env: Env, key: string, rule: LimitRule, now: number): Promise<number> {
+  const row = await env.DB.prepare("SELECT count FROM rate_limits WHERE k = ?1 AND window_start = ?2")
+    .bind(key, windowStart(rule, now))
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+function tooManyRequests(rule: LimitRule, now: number, origin: string | null): Response {
+  const retryAfter = windowStart(rule, now) + rule.windowSec - now;
+  const res = json({ error: "Too many attempts. Please wait a few minutes and try again." }, 429, origin);
+  res.headers.set("Retry-After", String(retryAfter));
+  return res;
 }
 
 function isAdmin(request: Request, env: Env): boolean {
@@ -104,6 +196,24 @@ function isStaff(request: Request, env: Env): boolean {
   const expected = env.STAFF_PASSWORD || "";
   if (!expected) return false;
   return timingSafeEqual(provided, expected);
+}
+
+/** Reads {id, phone} from a POST JSON body (or, for old cached pages, the query string). */
+async function readTrackQuery(request: Request, url: URL): Promise<{ id: string; phone: string } | null> {
+  let rawId: unknown, rawPhone: unknown;
+  if (request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return null; }
+    rawId = body?.id;
+    rawPhone = body?.phone;
+  } else {
+    rawId = url.searchParams.get("id");
+    rawPhone = url.searchParams.get("phone");
+  }
+  const id = cleanText(rawId, MAX_ID).toUpperCase();
+  const phone = cleanPhone(rawPhone);
+  if (!/^[A-Z0-9-]{4,32}$/.test(id) || !validIndianMobile(phone)) return null;
+  return { id, phone };
 }
 
 // ---------- PART A: constants and helpers (top level) ----------
@@ -247,7 +357,48 @@ async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string
 
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const origin = request.headers.get("Origin");
+    const path = new URL(request.url).pathname;
+    const now = Math.floor(Date.now() / 1000);
+
+    // Rate limiting. If D1 has a problem we let the request through rather than take the shop down.
+    let authFailKey = "";
+    try {
+      if (request.method !== "OPTIONS") {
+        if (isProtectedPath(path)) {
+          authFailKey = await limitKey(request, RULE_AUTH_FAIL.bucket);
+          if ((await peekLimit(env, authFailKey, RULE_AUTH_FAIL, now)) >= RULE_AUTH_FAIL.limit)
+            return withSecurityHeaders(tooManyRequests(RULE_AUTH_FAIL, now, origin));
+        }
+        const rule = limitRuleFor(request.method, path);
+        if (rule) {
+          const count = await hitLimit(env, await limitKey(request, rule.bucket), rule, now);
+          if (count > rule.limit) return withSecurityHeaders(tooManyRequests(rule, now, origin));
+        }
+        // Occasionally clear out old counters.
+        if (Math.random() < 0.01) {
+          ctx.waitUntil(
+            env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(now - 86400).run()
+          );
+        }
+      }
+    } catch (err) {
+      console.error("Rate limit check failed", err);
+    }
+
+    const res = await route(request, env);
+
+    // Count wrong admin/staff passwords so they can't be guessed endlessly.
+    if (authFailKey && res.status === 401) {
+      ctx.waitUntil(hitLimit(env, authFailKey, RULE_AUTH_FAIL, now).catch(() => {}));
+    }
+    return withSecurityHeaders(res);
+  },
+};
+
+async function route(request: Request, env: Env): Promise<Response> {
+  {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
 
@@ -395,25 +546,33 @@ export default {
       }
 
       // ---------- PUBLIC: track repair (requires id + phone) ----------
-      if (request.method === "GET" && url.pathname === "/repairs/track") {
-        const id = cleanText(url.searchParams.get("id"), MAX_ID).toUpperCase();
-        const phone = cleanPhone(url.searchParams.get("phone"));
-        if (!id || !validIndianMobile(phone)) {
-          return json(
-            { error: "Enter valid call number and 10-digit mobile" },
-            400,
-            origin
-          );
-        }
+      // POST with a JSON body keeps the mobile number out of URLs, logs and browser history.
+      // GET is still accepted so pages cached in browsers keep working; remove it later.
+      if ((request.method === "POST" || request.method === "GET") && url.pathname === "/repairs/track") {
+        const q = await readTrackQuery(request, url);
+        if (!q) return json({ error: "Enter valid call number and 10-digit mobile" }, 400, origin);
+        // Only what the customer needs to see. Not returned: name, phone, the problem
+        // description (can hold device passwords) or staff notes such as cancellation reasons.
         const row = await env.DB.prepare(
-          `SELECT id, name, device, status, created, priority, problem
+          `SELECT id, device, status, priority, created, updated_at
            FROM repairs WHERE id = ? AND phone = ?`
         )
-          .bind(id, phone)
-          .first();
-        if (!row)
-          return json({ error: "No matching repair call found" }, 404, origin);
-        return json(row, 200, origin);
+          .bind(q.id, q.phone)
+          .first<{ id: string; device: string; status: string; priority: string; created: string; updated_at: string }>();
+        // Same message whether the ID is wrong or the phone is wrong, so IDs can't be probed.
+        if (!row) return json({ error: "No matching repair call found" }, 404, origin);
+        return json(
+          {
+            id: row.id,
+            device: row.device,
+            status: row.status,
+            priority: row.priority,
+            created: row.created,
+            updated: row.updated_at || "",
+          },
+          200,
+          origin
+        );
       }
 
       // ---------- ADMIN: list repairs ----------
@@ -793,11 +952,10 @@ export default {
       }
 
       // ---------- PUBLIC: track an order (order ID + mobile) ----------
-      if (request.method === "GET" && url.pathname === "/orders/track") {
-        const id = cleanText(url.searchParams.get("id"), 32).toUpperCase();
-        const phone = cleanPhone(url.searchParams.get("phone"));
-        if (!id || !validIndianMobile(phone))
-          return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
+      if ((request.method === "POST" || request.method === "GET") && url.pathname === "/orders/track") {
+        const q = await readTrackQuery(request, url);
+        if (!q) return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
+        const { id, phone } = q;
         const row = await env.DB.prepare(
           `SELECT id, items, subtotal, delivery_fee, amount, payment_method, delivery_type, city, status, created,
                   courier, consignment_no
@@ -869,6 +1027,6 @@ export default {
       console.error(err);
       return json({ error: "Server error" }, 500, origin);
     }
-  },
-};
+  }
+}
 
