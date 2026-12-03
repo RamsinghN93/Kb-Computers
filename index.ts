@@ -112,6 +112,29 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/** Reads a request body, giving up (null) as soon as it passes `max` bytes. */
+async function readCappedBody(request: Request, max: number): Promise<ArrayBuffer | null> {
+  if (Number(request.headers.get("Content-Length") || "0") > max) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+  return out.buffer;
+}
+
 function withSecurityHeaders(res: Response): Response {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
@@ -144,9 +167,25 @@ function isProtectedPath(path: string): boolean {
   return path.startsWith("/admin/") || path.startsWith("/staff/");
 }
 
-/** Raw IPs are never stored – only a SHA-256 hash of bucket + IP. */
+/**
+ * Groups an address the way an attacker controls them: one IPv4 address, or one
+ * IPv6 /64 (a single home or server connection normally gets a whole /64).
+ */
+function clientNetwork(request: Request): string {
+  const ip = (request.headers.get("CF-Connecting-IP") || "unknown").toLowerCase();
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const full = ip.includes("::")
+    ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right]
+    : left;
+  return full.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/** Raw IPs are never stored – only a SHA-256 hash of bucket + network. */
 async function limitKey(request: Request, bucket: string): Promise<string> {
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ip = clientNetwork(request);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bucket + "|" + ip));
   const hex = [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
   return bucket + ":" + hex;
@@ -357,14 +396,17 @@ export default {
     const path = new URL(request.url).pathname;
     const now = Math.floor(Date.now() / 1000);
 
-    // Basic request hygiene. The webhook is exempt: Razorpay sets its own headers.
-    if (request.method === "POST" && path !== "/payments/webhook") {
-      const len = Number(request.headers.get("Content-Length") || "0");
-      if (len > MAX_BODY_BYTES)
-        return withSecurityHeaders(json({ error: "Request too large" }, 413, origin));
-      const type = (request.headers.get("Content-Type") || "").toLowerCase();
-      if (!type.startsWith("application/json"))
-        return withSecurityHeaders(json({ error: "Content-Type must be application/json" }, 415, origin));
+    // Basic request hygiene. The webhook skips the Content-Type check: Razorpay sets its own headers.
+    if (request.method === "POST") {
+      if (path !== "/payments/webhook") {
+        const type = (request.headers.get("Content-Type") || "").toLowerCase();
+        if (!type.startsWith("application/json"))
+          return withSecurityHeaders(json({ error: "Content-Type must be application/json" }, 415, origin));
+      }
+      // Read the body with a hard cap, whether or not the client sent Content-Length.
+      const body = await readCappedBody(request, MAX_BODY_BYTES);
+      if (body === null) return withSecurityHeaders(json({ error: "Request too large" }, 413, origin));
+      request = new Request(request.url, { method: "POST", headers: request.headers, body });
     }
     if (!["GET", "POST", "OPTIONS"].includes(request.method))
       return withSecurityHeaders(json({ error: "Method not allowed" }, 405, origin));

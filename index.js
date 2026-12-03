@@ -1,3 +1,5 @@
+// Refuse to run inside another site's frame (clickjacking protection).
+if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
 (function () {
   // ===== CONFIG =====
   const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
