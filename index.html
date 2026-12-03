@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://*.razorpay.com; connect-src 'self' https://*.workers.dev https://*.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://*.razorpay.com;">
+<title>KB Computers | Buy Online, Pay Online, Repairs</title>
+<meta name="description" content="KB Computers: buy computer hardware online with live stock, pick-up or home delivery, online or cash payment, and repair tracking in Rajapalayam, Sivakasi and Srivilliputhur.">
+<style>
+  :root {
+    --ink: #0f172a; --ink-2: #334155; --muted: #64748b; --line: #e5e7eb; --soft: #f5f7fa; --white: #ffffff;
+    --brand: #1d4ed8; --brand-dark: #1e40af; --brand-soft: #eff6ff;
+    --amber: #f59e0b; --green: #15803d; --green-soft: #dcfce7; --amber-soft: #fef3c7;
+    --red: #b91c1c; --red-soft: #fee2e2; --wa: #25d366;
+    --radius: 14px; --shadow-sm: 0 1px 2px rgba(15,23,42,.06); --shadow: 0 8px 24px -12px rgba(15,23,42,.18);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+  body { font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--white); color: var(--ink); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  a { color: var(--brand); text-decoration: none; }
+  button, input, select, textarea { font: inherit; }
+  .container { width: min(1180px, 92%); margin: 0 auto; }
+  section { padding: 80px 0; }
+  .section-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; margin-bottom: 32px; }
+  .kicker { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); margin-bottom: 8px; }
+  h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); letter-spacing: -.02em; line-height: 1.2; }
+  .lead { color: var(--muted); margin-top: 8px; max-width: 560px; }
+  .muted { color: var(--muted); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 10px; padding: 11px 18px; font-weight: 600; font-size: .95rem; cursor: pointer; transition: background .15s, border-color .15s, transform .15s; text-decoration: none; white-space: nowrap; }
+  .btn:active { transform: scale(.98); }
+  .btn-primary { background: var(--brand); color: #fff; }
+  .btn-primary:hover { background: var(--brand-dark); }
+  .btn-outline { background: var(--white); color: var(--ink); border-color: #cbd5e1; }
+  .btn-outline:hover { border-color: var(--ink); }
+  .btn-wa { background: var(--wa); color: #052e16; }
+  .btn-danger { background: var(--white); color: var(--red); border-color: #fecaca; }
+  .btn-sm { padding: 7px 12px; font-size: .85rem; border-radius: 8px; }
+  .btn-block { width: 100%; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #bfdbfe; outline-offset: 2px; }
+
+  header.top { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 68px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 800; font-size: 1.05rem; letter-spacing: -.01em; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .85rem; }
+  .brand small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: 0; }
+  nav.menu ul { list-style: none; display: flex; gap: 24px; }
+  nav.menu a { color: var(--ink-2); font-weight: 500; font-size: .93rem; }
+  nav.menu a:hover { color: var(--brand); }
+  .cart-btn .n { background: var(--brand); color: #fff; border-radius: 999px; min-width: 22px; height: 22px; display: inline-grid; place-items: center; font-size: .75rem; font-weight: 700; padding: 0 6px; margin-left: 4px; }
+
+  .hero { padding: 72px 0 64px; background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%); }
+  .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 8px; font-size: .85rem; color: var(--ink-2); box-shadow: var(--shadow-sm); }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px #dcfce7; }
+  .hero h1 { font-size: clamp(2.2rem, 4.4vw, 3.4rem); line-height: 1.1; letter-spacing: -.03em; margin: 20px 0 16px; }
+  .hero h1 span { color: var(--brand); }
+  .hero p.lead { font-size: 1.08rem; max-width: 520px; }
+  .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+  .checks { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin-top: 32px; color: var(--ink-2); font-size: .93rem; }
+  .checks li::before { content: "✓"; color: var(--green); font-weight: 800; margin-right: 8px; }
+
+  .panel { background: var(--white); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 26px; }
+  .panel h3 { font-size: 1rem; margin-bottom: 14px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .stat { background: var(--soft); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 1.5rem; letter-spacing: -.02em; }
+  .stat span { font-size: .8rem; color: var(--muted); }
+  .how { list-style: none; counter-reset: h; }
+  .how li { counter-increment: h; display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: .93rem; color: var(--ink-2); }
+  .how li:first-child { border-top: none; }
+  .how li::before { content: counter(h); width: 30px; height: 30px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: .85rem; }
+
+  .pay-band { border-bottom: 1px solid var(--line); }
+  .pay-band .container { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: 18px 0; }
+  .pay-band .label { font-weight: 600; color: var(--ink-2); font-size: .92rem; }
+  .pay-list { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pay-item { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: .85rem; font-weight: 500; color: var(--ink-2); background: var(--white); }
+
+  .toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 24px; }
+  .search { flex: 1; min-width: 240px; }
+  .search input { width: 100%; padding: 12px 16px; border: 1px solid #cbd5e1; border-radius: 10px; background: var(--white); font-size: .97rem; }
+  .segmented { display: inline-flex; background: var(--soft); border-radius: 10px; padding: 4px; gap: 4px; }
+  .seg-btn { border: none; background: transparent; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--muted); font-size: .9rem; }
+  .seg-btn.on { background: var(--white); color: var(--ink); box-shadow: var(--shadow-sm); }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .grid-count { font-size: .9rem; color: var(--muted); margin: -10px 0 18px; }
+  .product { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; transition: transform .2s, border-color .2s, box-shadow .2s; position: relative; }
+  .product:hover { transform: translateY(-3px); border-color: #c7d2fe; box-shadow: 0 12px 28px rgba(15, 23, 42, .08); }
+  .art { height: 150px; border-radius: 12px; background: linear-gradient(160deg, #f8fafc 0%, #eef2ff 100%); display: grid; place-items: center; font-size: 3.4rem; margin-bottom: 12px; }
+  .badge-tag { position: absolute; top: 20px; left: 20px; background: var(--ink); color: #fff; font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .pname { font-weight: 650; font-size: .95rem; line-height: 1.4; min-height: 2.8em; padding: 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .price-row { display: flex; align-items: center; justify-content: space-between; margin: 10px 4px 12px; gap: 8px; flex-wrap: wrap; }
+  .price { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
+  .stock { font-size: .75rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; }
+  .stock::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .stock.in { color: var(--green); background: #ecfdf3; } .stock.low { color: #b45309; background: #fffbeb; } .stock.out { color: var(--red); background: #fef2f2; }
+  .product .btn { margin-top: auto; width: 100%; }
+  .more-wrap { grid-column: 1 / -1; text-align: center; margin-top: 8px; }
+  .more-wrap .btn { min-width: 240px; }
+  .skeleton { height: 300px; border-radius: var(--radius); background: linear-gradient(90deg, #f1f5f9 25%, #f8fafc 37%, #f1f5f9 63%); background-size: 400% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+  .notice { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 14px 16px; border-radius: 12px; }
+  .empty { grid-column: 1/-1; text-align: center; padding: 48px; color: var(--muted); border: 1px dashed #cbd5e1; border-radius: var(--radius); }
+
+  .split { display: grid; grid-template-columns: .85fr 1.15fr; gap: 56px; align-items: start; }
+  .form-card { background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 28px; box-shadow: var(--shadow-sm); }
+  .form-card + .form-card { margin-top: 18px; }
+  .form-card h3 { font-size: 1.05rem; margin-bottom: 16px; }
+  .field { margin-bottom: 14px; }
+  label { display: block; font-weight: 600; font-size: .86rem; margin-bottom: 6px; color: var(--ink-2); }
+  input, select, textarea { width: 100%; padding: 11px 13px; border: 1px solid #cbd5e1; border-radius: 10px; background: var(--white); }
+  textarea { min-height: 80px; resize: vertical; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .result { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--green-soft); border: 1px solid #bbf7d0; display: none; font-size: .93rem; }
+  .status { display: inline-block; padding: 4px 11px; border-radius: 999px; font-weight: 700; font-size: .82rem; color: #fff; }
+  .st-A { background: #c2410c; } .st-P { background: #1d4ed8; } .st-R { background: #15803d; } .st-C { background: #475569; } .st-X { background: #b91c1c; }
+  .st-O { background: #0f172a; }
+  .steps-list { list-style: none; margin-top: 22px; display: grid; gap: 16px; }
+  .steps-list li { display: grid; grid-template-columns: 36px 1fr; gap: 14px; }
+  .steps-list .n { width: 36px; height: 36px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; }
+
+  .svc-grid { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  .svc { padding: 30px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--white); }
+  .svc:nth-child(3n) { border-right: none; }
+  .svc:nth-last-child(-n+3) { border-bottom: none; }
+  .svc .ic { width: 42px; height: 42px; border-radius: 12px; background: var(--brand-soft); display: grid; place-items: center; font-size: 1.25rem; margin-bottom: 14px; }
+  .svc h3 { font-size: 1.02rem; margin-bottom: 6px; }
+  .svc p, .svc li { color: var(--muted); font-size: .92rem; }
+  .svc ul { margin-left: 18px; }
+
+  .areas { background: var(--soft); }
+  .tabs { display: inline-flex; gap: 6px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 5px; margin-bottom: 20px; flex-wrap: wrap; }
+  .tab { border: none; background: transparent; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--muted); }
+  .tab.on { background: var(--ink); color: #fff; }
+  .area-panel { display: none; } .area-panel.on { display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { background: var(--white); border: 1px solid var(--line); padding: 9px 14px; border-radius: 999px; font-size: .92rem; color: var(--ink-2); }
+
+  .contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .contact-card { border: 1px solid var(--line); border-radius: 16px; padding: 26px; }
+  .contact-card h3 { font-size: 1.05rem; margin-bottom: 10px; }
+  .contact-card p { color: var(--ink-2); margin-top: 6px; font-size: .95rem; }
+  footer { background: var(--ink); color: #94a3b8; padding: 56px 0 28px; font-size: .92rem; }
+  footer .cols { display: grid; gap: 30px; grid-template-columns: 2fr 1fr 1fr; }
+  footer h4 { color: #fff; font-size: .95rem; margin-bottom: 10px; }
+  footer a { color: #cbd5e1; display: block; margin-top: 6px; }
+  footer .copy { border-top: 1px solid #1e293b; margin-top: 36px; padding-top: 18px; font-size: .85rem; }
+
+  .wa-bubble { position: fixed; right: 20px; bottom: 20px; width: 52px; height: 52px; border-radius: 50%; background: var(--wa); color: #052e16; display: grid; place-items: center; font-weight: 800; font-size: .75rem; box-shadow: 0 10px 24px -10px rgba(37,211,102,.8); z-index: 60; }
+
+  /* Drawer */
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 80; }
+  .overlay.on { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(430px, 100%); background: var(--white); z-index: 90; transform: translateX(105%); transition: transform .28s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; box-shadow: -10px 0 40px -20px rgba(0,0,0,.3); }
+  .drawer.on { transform: translateX(0); }
+  .dh { display: flex; justify-content: space-between; align-items: center; padding: 20px 22px; border-bottom: 1px solid var(--line); }
+  .dh h3 { font-size: 1.1rem; }
+  .x { background: var(--soft); border: none; width: 34px; height: 34px; border-radius: 9px; cursor: pointer; font-size: 1rem; }
+  .drawer .body { flex: 1; overflow-y: auto; padding: 0 22px; }
+  .drawer .foot { padding: 18px 22px 22px; border-top: 1px solid var(--line); }
+  .line { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .line .mini { width: 48px; height: 48px; border-radius: 10px; background: var(--soft); display: grid; place-items: center; font-size: 1.5rem; }
+  .qty { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+  .qty button { border: none; background: var(--white); width: 30px; height: 30px; cursor: pointer; font-size: 1rem; }
+  .qty button:hover { background: var(--soft); }
+  .qty span { min-width: 32px; text-align: center; font-weight: 700; font-size: .9rem; }
+  .sum { display: flex; justify-content: space-between; margin: 6px 0; color: var(--ink-2); font-size: .95rem; }
+  .sum.total { font-size: 1.15rem; font-weight: 800; color: var(--ink); margin-top: 10px; }
+  .foot .btn + .btn { margin-top: 10px; }
+  .empty-drawer { text-align: center; padding: 64px 10px; color: var(--muted); }
+  .sec-note { font-size: .8rem; color: var(--muted); text-align: center; margin-top: 10px; }
+
+  /* Checkout modal */
+  .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-48%); width: min(560px, 94%); background: var(--white); border-radius: 18px; padding: 26px; z-index: 100; opacity: 0; pointer-events: none; transition: .2s; box-shadow: 0 30px 60px -20px rgba(0,0,0,.35); max-height: 92vh; overflow-y: auto; }
+  .modal.on { opacity: 1; pointer-events: auto; transform: translate(-50%,-50%); }
+  .modal h3 { font-size: 1.2rem; }
+  .fieldset { border: none; margin: 18px 0 4px; }
+  .fieldset legend { font-weight: 700; font-size: .9rem; color: var(--ink); margin-bottom: 8px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .opt { position: relative; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; cursor: pointer; display: block; background: var(--white); }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt b { display: block; font-size: .95rem; }
+  .opt span { font-size: .8rem; color: var(--muted); }
+  .opt:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 3px #dbeafe; }
+  .addr { display: none; margin-top: 10px; }
+  .addr.on { display: block; }
+  .summary-box { background: var(--soft); border-radius: 12px; padding: 14px 16px; margin: 16px 0 4px; }
+  .summary-box .sum { margin: 4px 0; }
+  .ok-icon { width: 64px; height: 64px; border-radius: 50%; background: var(--green-soft); color: var(--green); display: grid; place-items: center; font-size: 1.8rem; margin: 0 auto 14px; font-weight: 800; }
+  .err-text { color: var(--red); font-size: .88rem; margin-top: 8px; min-height: 1em; }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(16px); background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; z-index: 120; font-size: .92rem; opacity: 0; transition: .25s; pointer-events: none; }
+  .toast.on { opacity: 1; transform: translateX(-50%); }
+
+  @media (max-width: 960px) {
+    nav.menu { display: none; }
+    .hero-grid, .split, .contact-grid { grid-template-columns: 1fr; gap: 36px; }
+    .svc-grid { grid-template-columns: 1fr 1fr; }
+    .svc:nth-child(3n) { border-right: 1px solid var(--line); }
+    .svc:nth-child(2n) { border-right: none; }
+    .svc:nth-last-child(-n+3) { border-bottom: 1px solid var(--line); }
+    .svc:nth-last-child(-n+2) { border-bottom: none; }
+    footer .cols { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 600px) {
+    section { padding: 56px 0; }
+    .hero { padding: 48px 0; }
+    .svc-grid { grid-template-columns: 1fr; }
+    .svc { border-right: none !important; border-bottom: 1px solid var(--line) !important; }
+    .svc:last-child { border-bottom: none !important; }
+    .checks, .row2, .opts { grid-template-columns: 1fr; }
+    .stat-row { grid-template-columns: 1fr 1fr 1fr; }
+    .stat b { font-size: 1.2rem; }
+    footer .cols { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="container nav">
+    <a class="brand" href="#top">
+      <span class="brand-mark">KB</span>
+      <span>KB Computers</span>
+    </a>
+    <nav class="menu" aria-label="Main">
+      <ul>
+        <li><a href="#products">Shop</a></li>
+        <li><a href="#payments">Payments</a></li>
+        <li><a href="#track-order">Track order</a></li>
+        <li><a href="#repairs">Repairs</a></li>
+        <li><a href="#contact">Contact</a></li>
+      </ul>
+    </nav>
+    <button class="btn btn-outline btn-sm cart-btn" id="openCart">Cart <span class="n" id="cartCount">0</span></button>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <span class="pill"><span class="dot"></span>Live stock · order online in minutes</span>
+      <h1>Buy computers &amp; parts <span>online</span>, pick up or get them delivered.</h1>
+      <p class="lead">Shop real-time stock. Pay with UPI, cards or netbanking, or choose cash on delivery or pay at the shop. Track every order and repair with one ID.</p>
+      <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:30px">
+        <a href="#products" class="btn btn-primary">Shop now</a>
+        <a href="#repairs" class="btn btn-outline">Repair a device</a>
+      </div>
+      <ul class="checks">
+        <li>Live stock levels</li>
+        <li>Home delivery or pick-up</li>
+        <li>UPI, cards, netbanking</li>
+        <li>Cash on delivery available</li>
+      </ul>
+    </div>
+    <aside class="panel" aria-label="Shop at a glance">
+      <h3>Shop at a glance</h3>
+      <div class="stat-row">
+        <div class="stat"><b id="statItems">–</b><span>Items listed</span></div>
+        <div class="stat"><b id="statInStock">–</b><span>In stock</span></div>
+        <div class="stat"><b id="statLow">–</b><span>Low stock</span></div>
+      </div>
+      <ol class="how">
+        <li>Add items to your cart.</li>
+        <li>Choose pick-up or home delivery.</li>
+        <li>Pay online, or cash at delivery or pick-up.</li>
+        <li>Track your order with its ID.</li>
+      </ol>
+    </aside>
+  </div>
+</section>
+
+<div class="pay-band" id="payments">
+  <div class="container">
+    <div class="label">Payment options</div>
+    <div class="pay-list">
+      <span class="pay-item">UPI</span>
+      <span class="pay-item">Credit &amp; debit cards</span>
+      <span class="pay-item">Netbanking</span>
+      <span class="pay-item">Wallets</span>
+      <span class="pay-item">Cash on delivery</span>
+      <span class="pay-item">Pay at shop</span>
+    </div>
+  </div>
+</div>
+
+<section id="products">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="kicker">Shop</div>
+        <h2>Products in stock</h2>
+        <p class="lead">Stock updates as orders come in. Add items to your cart, then check out.</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="search"><input id="searchBox" placeholder="Search laptops, SSD, printers…" aria-label="Search products"></div>
+      <div class="segmented" id="stockChips" role="group" aria-label="Filter by stock">
+        <button class="seg-btn on" data-f="all">All</button>
+        <button class="seg-btn" data-f="in">In stock</button>
+        <button class="seg-btn" data-f="low">Low stock</button>
+      </div>
+    </div>
+    <div id="productStatus"></div>
+    <div class="grid" id="productGrid"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+  </div>
+</section>
+
+<section style="padding-top:0" id="track-order">
+  <div class="container split">
+    <div>
+      <div class="kicker">Orders</div>
+      <h2>Track an order</h2>
+      <p class="lead">Enter the order ID you received and the mobile number used at checkout.</p>
+    </div>
+    <form class="form-card" id="trackOrderForm">
+      <div class="row2">
+        <div class="field"><label for="toId">Order ID *</label><input id="toId" required placeholder="ORD-XXXXXXXXXX" maxlength="32"></div>
+        <div class="field"><label for="toPhone">Mobile *</label><input id="toPhone" required inputmode="numeric" maxlength="14"></div>
+      </div>
+      <button class="btn btn-outline btn-block" type="submit">Track order</button>
+      <div class="result" id="toResult"></div>
+    </form>
+  </div>
+</section>
+
+<section style="background:var(--white);padding-top:0" id="repairs">
+  <div class="container split">
+    <div>
+      <div class="kicker">Repairs</div>
+      <h2>Get your device fixed</h2>
+      <p class="lead">Create a repair call, bring the device to the shop, and check its status online anytime.</p>
+      <ol class="steps-list">
+        <li><span class="n">1</span><div><b>Create the call</b><div class="muted">Describe the problem and get a Call ID.</div></div></li>
+        <li><span class="n">2</span><div><b>Bring the device</b><div class="muted">Include the charger and any accessories.</div></div></li>
+        <li><span class="n">3</span><div><b>Track the status</b><div class="muted">Use your Call ID and mobile number to check progress.</div></div></li>
+      </ol>
+    </div>
+    <div>
+      <form class="form-card" id="repairForm">
+        <h3>New repair call</h3>
+        <div class="row2">
+          <div class="field"><label for="rName">Your name *</label><input id="rName" required maxlength="80"></div>
+          <div class="field"><label for="rPhone">Mobile *</label><input id="rPhone" required inputmode="numeric" placeholder="10 digits" maxlength="14"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="rDevice">Device *</label><input id="rDevice" required placeholder="e.g. HP 15s laptop" maxlength="120"></div>
+          <div class="field"><label for="rPriority">Priority</label><select id="rPriority"><option>Normal</option><option>Urgent</option></select></div>
+        </div>
+        <div class="field"><label for="rProblem">Problem *</label><textarea id="rProblem" required maxlength="1000" placeholder="What is wrong? Any error messages?"></textarea></div>
+        <button class="btn btn-primary btn-block" type="submit">Create repair call</button>
+        <div class="result" id="repairResult"></div>
+      </form>
+      <form class="form-card" id="trackForm">
+        <h3>Track a repair</h3>
+        <div class="row2">
+          <div class="field"><label for="tId">Call ID *</label><input id="tId" required placeholder="KB-XXXXXXXXXX" maxlength="32"></div>
+          <div class="field"><label for="tPhone">Mobile *</label><input id="tPhone" required inputmode="numeric" maxlength="14"></div>
+        </div>
+        <button class="btn btn-outline btn-block" type="submit">Check status</button>
+        <div class="result" id="trackResult"></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section id="services" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><div><div class="kicker">Services</div><h2>Sales, repair and support</h2></div></div>
+    <div class="svc-grid">
+      <div class="svc"><div class="ic">🛒</div><h3>Hardware sales</h3><p>New and refurbished laptops, desktops, monitors, UPS and networking gear.</p></div>
+      <div class="svc"><div class="ic">🔧</div><h3>Repairs</h3><ul><li>Laptop &amp; desktop repair</li><li>Screen, keyboard &amp; battery</li><li>Motherboard &amp; power issues</li></ul></div>
+      <div class="svc"><div class="ic">🧹</div><h3>Maintenance</h3><p>Cleaning, thermal paste, OS install, driver updates and performance tune-ups.</p></div>
+      <div class="svc"><div class="ic">🏢</div><h3>Business support</h3><p>Networking, printer and scanner service, and bulk setup for offices and schools.</p></div>
+      <div class="svc"><div class="ic">🏠</div><h3>On-site visits</h3><p>Printer, network and desktop repairs at your home or office.</p></div>
+      <div class="svc"><div class="ic">🛡️</div><h3>Annual maintenance</h3><p>Scheduled check-ups and priority support at a fixed yearly cost. Ask for a quote.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="contact" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><div><div class="kicker">Contact</div><h2>Visit the shop</h2></div></div>
+    <div class="contact-grid">
+      <div class="contact-card">
+        <h3>Shop details</h3>
+        <p><b>Address:</b> [Your shop address], Rajapalayam, Tamil Nadu</p>
+        <p><b>Hours:</b> Mon–Sat, 9:30 AM – 8:30 PM · Sun by appointment</p>
+        <p><b>WhatsApp:</b> <a href="https://wa.me/919843162978" target="_blank" rel="noopener">+91 98431 62978</a></p>
+      </div>
+      <div class="contact-card">
+        <h3>Quick question?</h3>
+        <p class="muted">Send the product or device details on WhatsApp and we'll reply quickly.</p>
+        <p style="margin-top:14px"><a class="btn btn-wa" href="https://wa.me/919843162978" target="_blank" rel="noopener">Chat on WhatsApp</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="container">
+    <div class="cols">
+      <div><b style="color:#fff">KB Computers</b><p style="margin-top:8px">Online hardware sales, live stock, delivery, payments and repairs in Rajapalayam, Sivakasi and Srivilliputhur.</p></div>
+      <div><h4>Explore</h4><a href="#products">Shop</a><a href="#track-order">Track order</a><a href="#repairs">Repairs</a></div>
+      <div><h4>Staff</h4><a href="admin.html">Admin panel</a><a href="staff.html">Staff panel</a></div>
+    </div>
+    <div class="copy">© <span id="year"></span> KB Computers. All rights reserved.</div>
+  </div>
+</footer>
+
+<a class="wa-bubble" href="https://wa.me/919843162978" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">WA</a>
+
+<!-- Cart drawer -->
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-label="Your cart">
+  <div class="dh"><h3>Your cart</h3><button class="x" id="closeCart" aria-label="Close">✕</button></div>
+  <div class="body" id="cartBody"></div>
+  <div class="foot" id="cartFoot"></div>
+</aside>
+
+<!-- Checkout modal -->
+<div class="modal" id="checkoutModal" role="dialog" aria-modal="true" aria-labelledby="coTitle">
+  <h3 id="coTitle">Checkout</h3>
+  <p class="muted" style="margin:4px 0 14px">Your details, delivery and payment.</p>
+
+  <div class="row2">
+    <div class="field"><label for="coName">Full name *</label><input id="coName" maxlength="80" required></div>
+    <div class="field"><label for="coPhone">Mobile *</label><input id="coPhone" inputmode="numeric" maxlength="14" required placeholder="10 digits"></div>
+  </div>
+  <div class="field"><label for="coEmail">Email (optional)</label><input id="coEmail" type="email" maxlength="120"></div>
+
+  <fieldset class="fieldset">
+    <legend>How do you want your order?</legend>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="deliv" value="pickup" checked><b>Pick up at shop</b><span>Free · collect from our shop</span></label>
+      <label class="opt"><input type="radio" name="deliv" value="delivery"><b>Home delivery</b><span id="delivNote">₹100 · free above ₹5,000</span></label>
+    </div>
+  </fieldset>
+
+  <div class="addr" id="addrBlock">
+    <div class="field"><label for="coAddress">Delivery address *</label><textarea id="coAddress" maxlength="300" placeholder="House no, street, landmark"></textarea></div>
+    <div class="row2">
+      <div class="field"><label for="coCity">City *</label>
+        <select id="coCity"><option value="">Select city</option><option>Rajapalayam</option><option>Sivakasi</option><option>Srivilliputhur</option></select></div>
+      <div class="field"><label for="coPin">PIN code *</label><input id="coPin" inputmode="numeric" maxlength="6" placeholder="6 digits"></div>
+    </div>
+  </div>
+
+  <fieldset class="fieldset">
+    <legend>How do you want to pay?</legend>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="pay" value="online" checked><b>Pay online</b><span>UPI · cards · netbanking · wallets</span></label>
+      <label class="opt"><input type="radio" name="pay" value="cash"><b id="cashLabel">Pay at shop</b><span id="cashNote">Pay when you collect</span></label>
+    </div>
+  </fieldset>
+
+  <div class="summary-box">
+    <div class="sum"><span>Items</span><span id="sumItems">0</span></div>
+    <div class="sum"><span>Subtotal</span><span id="sumSub">₹0</span></div>
+    <div class="sum"><span>Delivery</span><span id="sumFee">₹0</span></div>
+    <div class="sum total"><span>Total</span><span id="sumTotal">₹0</span></div>
+  </div>
+  <div class="err-text" id="coError"></div>
+  <button class="btn btn-primary btn-block" id="coPlace" style="margin-top:8px">Place order</button>
+  <button class="btn btn-outline btn-block" id="coClose" style="margin-top:10px">Back to cart</button>
+  <p class="sec-note">Your payment is secured by Razorpay. We never see your card details.</p>
+</div>
+
+<!-- Success modal -->
+<div class="modal" id="successModal" role="dialog" aria-modal="true">
+  <div class="ok-icon">✓</div>
+  <h3 style="text-align:center">Order placed</h3>
+  <p id="okText" class="muted" style="text-align:center;margin:10px 0 6px"></p>
+  <p id="okId" style="text-align:center;font-size:1.1rem;font-weight:800;margin-bottom:18px"></p>
+  <button class="btn btn-primary btn-block" id="okClose">Done</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  // ===== CONFIG =====
+  const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
+  const WA_NUMBER = "919843162978";
+  const CART_KEY = "kb_visit_list_v2";
+  const OLD_CART_KEY = "kb_cart_local_v1";
+  const MAX_QTY = 99;
+  const LOW_STOCK = 3;
+  const DELIVERY_FEE = 100;
+  const FREE_DELIVERY_ABOVE = 5000;
+  const CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
+  const STATUS_TEXT = {
+    created: "Payment pending",
+    paid: "Paid · being prepared",
+    paid_stock_issue: "Paid · our team will contact you",
+    placed: "Order placed",
+    packed: "Packed · ready to ship",
+    shipped: "Shipped with courier",
+    ready: "Ready for pickup / out for delivery",
+    delivered: "Delivered",
+  };
+  const STEP_LABELS = ["Order placed", "Packed", "Shipped / Ready", "Delivered"];
+  const STEP_INDEX = { created: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3 };
+
+  // ===== Helpers =====
+  const $ = id => document.getElementById(id);
+  const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+  const cleanText = (v, max = 1000) => String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max);
+  const cleanPhone = v => String(v ?? "").replace(/\D/g, "").slice(-10);
+  const validMobile = p => /^[6-9]\d{9}$/.test(p);
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("on"), 2200);
+  }
+  const ICONS = ["💻", "🖥️", "🖨️", "💾", "🧠", "⚙️", "🎮", "📡", "🔋", "🖵", "⌨️", "🖱️"];
+  const iconFor = p => (p.icon && /\p{Extended_Pictographic}/u.test(p.icon)) ? p.icon : ICONS[Math.abs(hash(p.id)) % ICONS.length];
+  function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
+
+  // ===== Cart (private, browser only) =====
+  function readCart() {
+    try {
+      let raw = localStorage.getItem(CART_KEY);
+      if (!raw) {
+        const old = localStorage.getItem(OLD_CART_KEY);
+        if (old) { localStorage.setItem(CART_KEY, old); localStorage.removeItem(OLD_CART_KEY); raw = old; }
+      }
+      const list = JSON.parse(raw || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  let cart = readCart();
+  function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) { /* storage blocked */ }
+    renderCartCount();
+    renderDrawer();
+    renderProducts();
+  }
+
+  // ===== Products =====
+  let products = [];
+  let stockFilter = "all";
+  async function loadProducts() {
+    $("productStatus").innerHTML = "";
+    try {
+      const res = await fetch(API_BASE + "/products");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      products = await res.json();
+      renderProducts();
+      renderStats();
+    } catch (e) {
+      $("productGrid").innerHTML = "";
+      $("productStatus").innerHTML = '<div class="notice">Live stock could not be loaded right now. Please WhatsApp us for availability.</div>';
+    }
+    renderDrawer();
+  }
+  const stockClass = n => n <= 0 ? "out" : n <= LOW_STOCK ? "low" : "in";
+  const stockText = n => n <= 0 ? "Out of stock" : n <= LOW_STOCK ? `Only ${n} left` : `In stock (${n})`;
+
+  function renderStats() {
+    $("statItems").textContent = products.length;
+    $("statInStock").textContent = products.filter(p => p.stock > 0).length;
+    $("statLow").textContent = products.filter(p => p.stock > 0 && p.stock <= LOW_STOCK).length;
+  }
+
+  const PAGE_SIZE = 24;
+  let visibleCount = PAGE_SIZE;
+  function resetPaging() { visibleCount = PAGE_SIZE; renderProducts(); }
+
+  function renderProducts() {
+    if (!products.length) return;
+    const q = $("searchBox").value.trim().toLowerCase();
+    const list = products.filter(p => {
+      const text = [p.name, p.id, p.tag].map(v => String(v || "").toLowerCase()).join(" ");
+      if (q && !text.includes(q)) return false;
+      if (stockFilter === "in" && p.stock <= 0) return false;
+      if (stockFilter === "low" && (p.stock <= 0 || p.stock > LOW_STOCK)) return false;
+      return true;
+    });
+    if (!list.length) {
+      $("productStatus").innerHTML = "";
+      $("productGrid").innerHTML = '<div class="empty">No products match your search.</div>';
+      return;
+    }
+    const shown = list.slice(0, visibleCount);
+    const remaining = list.length - shown.length;
+    $("productStatus").innerHTML = `<div class="grid-count">Showing ${shown.length} of ${list.length} products</div>`;
+    const more = remaining > 0
+      ? `<div class="more-wrap"><button class="btn btn-outline" data-more="1">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} left)</button></div>`
+      : "";
+    $("productGrid").innerHTML = shown.map(p => {
+      const inCart = cart.find(l => l.id === p.id);
+      const canAdd = p.stock > 0 && (!inCart || inCart.qty < p.stock);
+      const btn = p.stock <= 0
+        ? `<button class="btn btn-outline" disabled>Out of stock</button>`
+        : `<button class="btn btn-primary" data-add="${esc(p.id)}" ${canAdd ? "" : "disabled"}>${inCart ? "Add one more" : "Add to cart"}</button>`;
+      return `
+        <div class="product">
+          ${p.tag ? `<span class="badge-tag">${esc(p.tag)}</span>` : ""}
+          <div class="art">${esc(iconFor(p))}</div>
+          <div class="pname">${esc(p.name)}</div>
+          <div class="price-row"><span class="price">${money(p.price)}</span><span class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</span></div>
+          ${btn}
+        </div>`;
+    }).join("") + more;
+  }
+
+  // ===== Cart actions =====
+  function addToCart(id) {
+    const p = products.find(x => x.id === id);
+    if (!p || p.stock <= 0) return;
+    const line = cart.find(l => l.id === id);
+    if (line) {
+      if (line.qty >= p.stock) return toast("No more stock available");
+      line.qty = Math.min(MAX_QTY, line.qty + 1);
+    } else {
+      cart.push({ id, name: p.name, price: p.price, qty: 1 });
+    }
+    saveCart();
+    toast(`${p.name} added to cart`);
+  }
+  function changeQty(id, d) {
+    const line = cart.find(l => l.id === id);
+    const p = products.find(x => x.id === id);
+    if (!line) return;
+    const max = p ? Math.min(MAX_QTY, p.stock) : MAX_QTY;
+    line.qty = Math.max(1, Math.min(max, line.qty + d));
+    saveCart();
+  }
+  function removeLine(id) { cart = cart.filter(l => l.id !== id); saveCart(); }
+  function clearCart() { cart = []; saveCart(); }
+  const cartSubtotal = () => cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
+  function renderCartCount() { $("cartCount").textContent = cartCount(); }
+
+  function renderDrawer() {
+    renderCartCount();
+    const body = $("cartBody"), foot = $("cartFoot");
+    if (!cart.length) {
+      body.innerHTML = '<div class="empty-drawer"><div style="font-size:2.6rem">🛒</div><p style="margin:10px 0">Your cart is empty.</p><button class="btn btn-outline btn-sm" id="drawerBrowse">Browse the shop</button></div>';
+      foot.innerHTML = "";
+      return;
+    }
+    body.innerHTML = cart.map(l => `
+      <div class="line">
+        <div class="mini">${esc(iconFor(l))}</div>
+        <div><b>${esc(l.name)}</b><div class="muted" style="font-size:.85rem">${money(l.price)} each</div>
+          <button class="btn btn-danger btn-sm" style="margin-top:8px;padding:4px 10px" data-remove="${esc(l.id)}">Remove</button></div>
+        <div class="qty"><button data-dec="${esc(l.id)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.id)}">+</button></div>
+      </div>`).join("");
+    foot.innerHTML = `
+      <div class="sum"><span>Items</span><span>${cartCount()}</span></div>
+      <div class="sum"><span>Subtotal</span><span>${money(cartSubtotal())}</span></div>
+      <p class="sec-note" style="margin:6px 0 4px">Delivery fee is added at checkout.</p>
+      <button class="btn btn-primary btn-block" id="checkoutBtn">Checkout</button>
+      <button class="btn btn-wa btn-block" id="waBtn">Reserve on WhatsApp · pay at shop</button>`;
+  }
+
+  function openDrawer() { $("drawer").classList.add("on"); $("overlay").classList.add("on"); renderDrawer(); }
+  function closeDrawer() { $("drawer").classList.remove("on"); $("overlay").classList.remove("on"); }
+  function openModal(id) { $(id).classList.add("on"); $("overlay").classList.add("on"); }
+  function closeModal(id) { $(id).classList.remove("on"); if (!$("drawer").classList.contains("on")) $("overlay").classList.remove("on"); }
+
+  // ===== Checkout =====
+  const selectedDelivery = () => document.querySelector('input[name="deliv"]:checked').value;
+  const selectedPayment = () => document.querySelector('input[name="pay"]:checked').value;
+
+  function feeFor(type, subtotal) {
+    if (type !== "delivery") return 0;
+    return subtotal >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
+  }
+
+  function refreshCheckout() {
+    const type = selectedDelivery();
+    const sub = cartSubtotal();
+    const fee = feeFor(type, sub);
+    $("addrBlock").classList.toggle("on", type === "delivery");
+    $("cashLabel").textContent = type === "delivery" ? "Cash on delivery" : "Pay at shop";
+    $("cashNote").textContent = type === "delivery" ? "Pay the delivery person" : "Pay when you collect";
+    $("delivNote").textContent = sub >= FREE_DELIVERY_ABOVE ? "Free on this order" : `₹${DELIVERY_FEE} · free above ${money(FREE_DELIVERY_ABOVE)}`;
+    $("sumItems").textContent = cartCount();
+    $("sumSub").textContent = money(sub);
+    $("sumFee").textContent = fee === 0 ? "Free" : money(fee);
+    $("sumTotal").textContent = money(sub + fee);
+  }
+
+  function openCheckout() {
+    if (!cart.length) return;
+    $("coError").textContent = "";
+    refreshCheckout();
+    closeDrawer();
+    openModal("checkoutModal");
+    setTimeout(() => $("coName").focus(), 60);
+  }
+
+  // Validates the form and builds the payload. Returns null if invalid.
+  function readCheckout() {
+    const name = cleanText($("coName").value, 80);
+    const phone = cleanPhone($("coPhone").value);
+    const email = cleanText($("coEmail").value, 120);
+    const type = selectedDelivery();
+    const err = msg => { $("coError").textContent = msg; return null; };
+
+    if (name.length < 2) return err("Please enter your name.");
+    if (!validMobile(phone)) return err("Please enter a valid 10-digit mobile number starting with 6-9.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err("Please enter a valid email, or leave it empty.");
+
+    let delivery = { type: "pickup" };
+    if (type === "delivery") {
+      const address = cleanText($("coAddress").value, 300);
+      const city = $("coCity").value;
+      const pin = String($("coPin").value).replace(/\D/g, "");
+      if (address.length < 10) return err("Please enter the full delivery address.");
+      if (!CITIES.includes(city)) return err("We deliver only in Rajapalayam, Sivakasi and Srivilliputhur.");
+      if (!/^\d{6}$/.test(pin)) return err("Please enter a valid 6-digit PIN code.");
+      delivery = { type: "delivery", address, city, pin };
+    }
+
+    $("coError").textContent = "";
+    return {
+      items: cart.map(l => ({ id: l.id, qty: l.qty })),
+      customer: { name, phone, email },
+      delivery,
+      paymentMethod: selectedPayment() === "online" ? "online" : "cash",
+    };
+  }
+
+  async function placeOrder() {
+    const payload = readCheckout();
+    if (!payload) return;
+    const btn = $("coPlace");
+    btn.disabled = true;
+    btn.textContent = "Placing order…";
+    try {
+      if (payload.paymentMethod === "online") await placeOnlineOrder(payload);
+      else await placeCashOrder(payload);
+    } catch (e) {
+      $("coError").textContent = "Network error. Please check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Place order";
+    }
+  }
+
+  async function placeCashOrder(payload) {
+    const res = await fetch(API_BASE + "/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("coError").textContent = data.error || "Could not place the order.";
+      await loadProducts();
+      return;
+    }
+    finishOrder(data.orderId, data.message || "Your order is placed.");
+  }
+
+  let razorpayReady = null;
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve();
+    if (!razorpayReady) {
+      razorpayReady = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://checkout.razorpay.com/v1/checkout.js";
+        s.onload = resolve;
+        s.onerror = () => { razorpayReady = null; reject(new Error("checkout")); };
+        document.head.appendChild(s);
+      });
+    }
+    return razorpayReady;
+  }
+
+  async function placeOnlineOrder(payload) {
+    const res = await fetch(API_BASE + "/payments/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("coError").textContent = data.error || "Could not start payment.";
+      await loadProducts();
+      return;
+    }
+    try {
+      await loadRazorpay();
+    } catch (e) {
+      $("coError").textContent = "Could not load the payment window. Check your connection, or choose cash.";
+      return;
+    }
+    const rzp = new window.Razorpay({
+      key: data.keyId,
+      amount: data.amount,
+      currency: data.currency,
+      name: "KB Computers",
+      description: "Order " + data.orderId,
+      order_id: data.rzpOrderId,
+      prefill: { name: payload.customer.name, contact: payload.customer.phone, email: payload.customer.email || undefined },
+      theme: { color: "#1d4ed8" },
+      handler: resp => verifyPayment(resp, data.orderId),
+      modal: { ondismiss: () => toast("Payment cancelled. Your cart is saved.") },
+    });
+    rzp.on("payment.failed", r => { $("coError").textContent = "Payment failed: " + (r?.error?.description || "please try again"); });
+    closeModal("checkoutModal");
+    rzp.open();
+  }
+
+  async function verifyPayment(resp, orderId) {
+    try {
+      const res = await fetch(API_BASE + "/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        clearCart();
+        finishOrder(data.orderId || orderId, data.message || "Payment successful.");
+      } else {
+        alert((data.error || "We could not confirm the payment.") + `\n\nOrder ID: ${orderId}\nPayment ID: ${resp.razorpay_payment_id}\nPlease WhatsApp us with these IDs.`);
+        await loadProducts();
+      }
+    } catch (e) {
+      alert(`Network error while confirming payment.\nOrder ID: ${orderId}\nPayment ID: ${resp.razorpay_payment_id}\nPlease WhatsApp us with these IDs.`);
+    }
+  }
+
+  function finishOrder(orderId, message) {
+    clearCart();
+    closeModal("checkoutModal");
+    $("okText").textContent = message;
+    $("okId").textContent = "Order ID: " + orderId;
+    openModal("successModal");
+    $("toPhone").value = "";
+    $("toId").value = orderId;
+    loadProducts();
+  }
+
+  // Reserve on WhatsApp (pay at shop) – reserves stock and opens WhatsApp.
+  async function reserveOnWhatsApp() {
+    if (!cart.length) return;
+    const btn = $("waBtn");
+    btn.disabled = true; btn.textContent = "Reserving stock…";
+    try {
+      const res = await fetch(API_BASE + "/stock/reserve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: cart.map(l => ({ id: l.id, qty: l.qty })) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Could not reserve stock. Please try again."); await loadProducts(); return; }
+      const lines = ["KB Computers - Shop Visit Request", "", ...cart.map(l => `${l.name} x ${l.qty} = ${money(l.price * l.qty)}`), "", "Payment will be made at the shop."];
+      const popup = window.open("https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener,noreferrer");
+      if (popup) { clearCart(); toast("Stock reserved · WhatsApp opened"); }
+      else alert("WhatsApp could not open, so your cart was kept. Please allow pop-ups or contact us on WhatsApp.");
+      await loadProducts();
+    } catch (e) {
+      alert("Network error. Please check your connection and try again.");
+    } finally {
+      const b = $("waBtn");
+      if (b) { b.disabled = false; b.textContent = "Reserve on WhatsApp · pay at shop"; }
+    }
+  }
+
+  // ===== Track order =====
+  async function trackOrder(e) {
+    e.preventDefault();
+    const id = cleanText($("toId").value, 32).toUpperCase();
+    const phone = cleanPhone($("toPhone").value);
+    if (!id || !validMobile(phone)) return alert("Enter a valid order ID and 10-digit mobile number.");
+    const out = $("toResult");
+    out.style.display = "block";
+    out.innerHTML = "Checking…";
+    try {
+      const res = await fetch(API_BASE + "/orders/track?id=" + encodeURIComponent(id) + "&phone=" + encodeURIComponent(phone));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching order found")}</span>`; return; }
+      const items = (data.items || []).map(i => `<div class="sum"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("");
+      out.innerHTML = `
+        <div><b>${esc(data.id)}</b> · ${data.deliveryType === "delivery" ? "Home delivery · " + esc(data.city) : "Pick up at shop"}</div>
+        <div style="margin:10px 0"><span class="status ${["paid", "placed", "packed", "shipped", "ready", "delivered"].includes(data.status) ? (data.status === "delivered" ? "st-C" : "st-R") : data.status === "created" ? "st-A" : "st-O"}">${esc(STATUS_TEXT[data.status] || data.status)}</span></div>
+        ${data.status !== "created" && data.status !== "paid_stock_issue" ? `
+        <div style="display:flex;gap:6px;margin:12px 0">
+          ${STEP_LABELS.map((label, i) => {
+            const done = i <= (STEP_INDEX[data.status] ?? -1);
+            return `<div style="flex:1;text-align:center;font-size:.78rem;font-weight:${done ? 700 : 400};color:${done ? "#1a7f37" : "#8a8f98"}">
+              <div style="height:6px;border-radius:3px;margin-bottom:4px;background:${done ? "#1a7f37" : "#d9dde3"}"></div>${label}</div>`;
+          }).join("")}
+        </div>` : ""}
+        ${data.consignmentNo ? `
+        <div style="margin:10px 0;padding:10px 12px;border:1px dashed #1a7f37;border-radius:8px">
+          <div><b>Courier:</b> ${esc(data.courier || "-")}</div>
+          <div><b>Consignment no:</b> <span style="font-family:monospace;font-size:1.05rem">${esc(data.consignmentNo)}</span></div>
+        </div>` : ""}
+        ${items}
+        <div class="sum"><span>Delivery</span><span>${data.deliveryFee ? money(data.deliveryFee) : "Free"}</span></div>
+        <div class="sum" style="font-weight:800"><span>Total</span><span>${money(data.total)}</span></div>
+        <div class="muted" style="font-size:.85rem;margin-top:6px">Paid ${data.paymentMethod === "online" ? "online" : "in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
+    } catch (err) {
+      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+    }
+  }
+
+  // ===== Repairs =====
+  async function createRepair(e) {
+    e.preventDefault();
+    const name = cleanText($("rName").value, 80);
+    const phone = cleanPhone($("rPhone").value);
+    const device = cleanText($("rDevice").value, 120);
+    const problem = cleanText($("rProblem").value, 1000);
+    const priority = $("rPriority").value === "Urgent" ? "Urgent" : "Normal";
+    if (name.length < 2) return alert("Please enter your name.");
+    if (!validMobile(phone)) return alert("Please enter a valid 10-digit mobile number starting with 6-9.");
+    if (device.length < 2) return alert("Please enter the device.");
+    if (problem.length < 3) return alert("Please describe the problem.");
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.disabled = true; btn.textContent = "Creating…";
+    try {
+      const res = await fetch(API_BASE + "/repairs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, device, problem, priority }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(data.error || "Could not create repair call.");
+      const out = $("repairResult");
+      out.style.display = "block";
+      out.innerHTML = `<b>Repair call created</b><br>Call ID: <b>${esc(data.id)}</b><br><span class="muted">${esc(data.message || "")}</span>`;
+      e.target.reset();
+    } catch (err) {
+      alert("Network error. Please try again.");
+    } finally {
+      btn.disabled = false; btn.textContent = "Create repair call";
+    }
+  }
+
+  const STATUS_CLASS = { "Awaiting Accessories": "st-A", "In Progress": "st-P", "Ready for Pickup": "st-R", "Completed": "st-C", "Cancelled": "st-X" };
+  async function trackRepair(e) {
+    e.preventDefault();
+    const id = cleanText($("tId").value, 32).toUpperCase();
+    const phone = cleanPhone($("tPhone").value);
+    if (!id || !validMobile(phone)) return alert("Enter a valid Call ID and 10-digit mobile number.");
+    const out = $("trackResult");
+    out.style.display = "block";
+    out.innerHTML = "Checking…";
+    try {
+      const res = await fetch(API_BASE + "/repairs/track?id=" + encodeURIComponent(id) + "&phone=" + encodeURIComponent(phone));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching repair call found")}</span>`; return; }
+      out.innerHTML = `
+        <div><b>${esc(data.device)}</b> · ${esc(data.priority)} priority</div>
+        <div style="margin:10px 0"><span class="status ${STATUS_CLASS[data.status] || ""}">${esc(data.status)}</span></div>
+        ${data.problem ? `<div class="muted" style="font-size:.9rem">${esc(data.problem)}</div>` : ""}
+        <div class="muted" style="font-size:.85rem;margin-top:6px">Created: ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
+    } catch (err) {
+      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+    }
+  }
+
+  // ===== Wiring =====
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (t.dataset.more) { visibleCount += PAGE_SIZE; renderProducts(); }
+    else if (t.dataset.add) addToCart(t.dataset.add);
+    else if (t.dataset.inc) changeQty(t.dataset.inc, 1);
+    else if (t.dataset.dec) changeQty(t.dataset.dec, -1);
+    else if (t.dataset.remove) removeLine(t.dataset.remove);
+    else if (t.id === "checkoutBtn") openCheckout();
+    else if (t.id === "waBtn") reserveOnWhatsApp();
+    else if (t.id === "drawerBrowse") { closeDrawer(); location.hash = "#products"; }
+    else if (t.classList.contains("tab")) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("on"));
+      document.querySelectorAll(".area-panel").forEach(p => p.classList.remove("on"));
+      t.classList.add("on");
+      $(t.dataset.city).classList.add("on");
+    }
+  });
+  document.querySelectorAll("#stockChips .seg-btn").forEach(b => b.addEventListener("click", () => {
+    stockFilter = b.dataset.f;
+    document.querySelectorAll("#stockChips .seg-btn").forEach(x => x.classList.toggle("on", x === b));
+    resetPaging();
+  }));
+  document.querySelectorAll('input[name="deliv"], input[name="pay"]').forEach(r => r.addEventListener("change", refreshCheckout));
+  $("searchBox").addEventListener("input", resetPaging);
+  $("openCart").addEventListener("click", openDrawer);
+  $("closeCart").addEventListener("click", closeDrawer);
+  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); });
+  $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
+  $("coPlace").addEventListener("click", placeOrder);
+  $("okClose").addEventListener("click", () => closeModal("successModal"));
+  $("repairForm").addEventListener("submit", createRepair);
+  $("trackForm").addEventListener("submit", trackRepair);
+  $("trackOrderForm").addEventListener("submit", trackOrder);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); } });
+  $("year").textContent = new Date().getFullYear();
+
+  renderCartCount();
+  loadProducts();
+})();
+</script>
+<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+</body>
+</html>
