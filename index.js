@@ -1,0 +1,533 @@
+(function () {
+  // ===== CONFIG =====
+  const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
+  const WA_NUMBER = "919843162978";
+  const CART_KEY = "kb_visit_list_v2";
+  const OLD_CART_KEY = "kb_cart_local_v1";
+  const MAX_QTY = 99;
+  const LOW_STOCK = 3;
+  const DELIVERY_FEE = 100;
+  const FREE_DELIVERY_ABOVE = 5000;
+  const CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
+  const STATUS_TEXT = {
+    created: "Payment pending",
+    paid: "Paid · being prepared",
+    paid_stock_issue: "Paid · our team will contact you",
+    placed: "Order placed",
+    packed: "Packed · ready to ship",
+    shipped: "Shipped with courier",
+    ready: "Ready for pickup / out for delivery",
+    delivered: "Delivered",
+  };
+  const STEP_LABELS = ["Order placed", "Packed", "Shipped / Ready", "Delivered"];
+  const STEP_INDEX = { created: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3 };
+
+  // ===== Helpers =====
+  const $ = id => document.getElementById(id);
+  const money = n => "₹" + Number(n || 0).toLocaleString("en-IN");
+  const cleanText = (v, max = 1000) => String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max);
+  const cleanPhone = v => String(v ?? "").replace(/\D/g, "").slice(-10);
+  const validMobile = p => /^[6-9]\d{9}$/.test(p);
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("on"), 2200);
+  }
+  const ICONS = ["💻", "🖥️", "🖨️", "💾", "🧠", "⚙️", "🎮", "📡", "🔋", "🖵", "⌨️", "🖱️"];
+  const iconFor = p => (p.icon && /\p{Extended_Pictographic}/u.test(p.icon)) ? p.icon : ICONS[Math.abs(hash(p.id)) % ICONS.length];
+  function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
+
+  // ===== Cart (private, browser only) =====
+  function readCart() {
+    try {
+      let raw = localStorage.getItem(CART_KEY);
+      if (!raw) {
+        const old = localStorage.getItem(OLD_CART_KEY);
+        if (old) { localStorage.setItem(CART_KEY, old); localStorage.removeItem(OLD_CART_KEY); raw = old; }
+      }
+      const list = JSON.parse(raw || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  let cart = readCart();
+  function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) { /* storage blocked */ }
+    renderCartCount();
+    renderDrawer();
+    renderProducts();
+  }
+
+  // ===== Products =====
+  let products = [];
+  let stockFilter = "all";
+  async function loadProducts() {
+    $("productStatus").innerHTML = "";
+    try {
+      const res = await fetch(API_BASE + "/products");
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      products = await res.json();
+      renderProducts();
+      renderStats();
+    } catch (e) {
+      $("productGrid").innerHTML = "";
+      $("productStatus").innerHTML = '<div class="notice">Live stock could not be loaded right now. Please WhatsApp us for availability.</div>';
+    }
+    renderDrawer();
+  }
+  const stockClass = n => n <= 0 ? "out" : n <= LOW_STOCK ? "low" : "in";
+  const stockText = n => n <= 0 ? "Out of stock" : n <= LOW_STOCK ? `Only ${n} left` : `In stock (${n})`;
+
+  function renderStats() {
+    $("statItems").textContent = products.length;
+    $("statInStock").textContent = products.filter(p => p.stock > 0).length;
+    $("statLow").textContent = products.filter(p => p.stock > 0 && p.stock <= LOW_STOCK).length;
+  }
+
+  const PAGE_SIZE = 24;
+  let visibleCount = PAGE_SIZE;
+  function resetPaging() { visibleCount = PAGE_SIZE; renderProducts(); }
+
+  function renderProducts() {
+    if (!products.length) return;
+    const q = $("searchBox").value.trim().toLowerCase();
+    const list = products.filter(p => {
+      const text = [p.name, p.id, p.tag].map(v => String(v || "").toLowerCase()).join(" ");
+      if (q && !text.includes(q)) return false;
+      if (stockFilter === "in" && p.stock <= 0) return false;
+      if (stockFilter === "low" && (p.stock <= 0 || p.stock > LOW_STOCK)) return false;
+      return true;
+    });
+    if (!list.length) {
+      $("productStatus").innerHTML = "";
+      $("productGrid").innerHTML = '<div class="empty">No products match your search.</div>';
+      return;
+    }
+    const shown = list.slice(0, visibleCount);
+    const remaining = list.length - shown.length;
+    $("productStatus").innerHTML = `<div class="grid-count">Showing ${shown.length} of ${list.length} products</div>`;
+    const more = remaining > 0
+      ? `<div class="more-wrap"><button class="btn btn-outline" data-more="1">Show ${Math.min(PAGE_SIZE, remaining)} more (${remaining} left)</button></div>`
+      : "";
+    $("productGrid").innerHTML = shown.map(p => {
+      const inCart = cart.find(l => l.id === p.id);
+      const canAdd = p.stock > 0 && (!inCart || inCart.qty < p.stock);
+      const btn = p.stock <= 0
+        ? `<button class="btn btn-outline" disabled>Out of stock</button>`
+        : `<button class="btn btn-primary" data-add="${esc(p.id)}" ${canAdd ? "" : "disabled"}>${inCart ? "Add one more" : "Add to cart"}</button>`;
+      return `
+        <div class="product">
+          ${p.tag ? `<span class="badge-tag">${esc(p.tag)}</span>` : ""}
+          <div class="art">${esc(iconFor(p))}</div>
+          <div class="pname">${esc(p.name)}</div>
+          <div class="price-row"><span class="price">${money(p.price)}</span><span class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</span></div>
+          ${btn}
+        </div>`;
+    }).join("") + more;
+  }
+
+  // ===== Cart actions =====
+  function addToCart(id) {
+    const p = products.find(x => x.id === id);
+    if (!p || p.stock <= 0) return;
+    const line = cart.find(l => l.id === id);
+    if (line) {
+      if (line.qty >= p.stock) return toast("No more stock available");
+      line.qty = Math.min(MAX_QTY, line.qty + 1);
+    } else {
+      cart.push({ id, name: p.name, price: p.price, qty: 1 });
+    }
+    saveCart();
+    toast(`${p.name} added to cart`);
+  }
+  function changeQty(id, d) {
+    const line = cart.find(l => l.id === id);
+    const p = products.find(x => x.id === id);
+    if (!line) return;
+    const max = p ? Math.min(MAX_QTY, p.stock) : MAX_QTY;
+    line.qty = Math.max(1, Math.min(max, line.qty + d));
+    saveCart();
+  }
+  function removeLine(id) { cart = cart.filter(l => l.id !== id); saveCart(); }
+  function clearCart() { cart = []; saveCart(); }
+  const cartSubtotal = () => cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const cartCount = () => cart.reduce((s, l) => s + l.qty, 0);
+  function renderCartCount() { $("cartCount").textContent = cartCount(); }
+
+  function renderDrawer() {
+    renderCartCount();
+    const body = $("cartBody"), foot = $("cartFoot");
+    if (!cart.length) {
+      body.innerHTML = '<div class="empty-drawer"><div style="font-size:2.6rem">🛒</div><p style="margin:10px 0">Your cart is empty.</p><button class="btn btn-outline btn-sm" id="drawerBrowse">Browse the shop</button></div>';
+      foot.innerHTML = "";
+      return;
+    }
+    body.innerHTML = cart.map(l => `
+      <div class="line">
+        <div class="mini">${esc(iconFor(l))}</div>
+        <div><b>${esc(l.name)}</b><div class="muted" style="font-size:.85rem">${money(l.price)} each</div>
+          <button class="btn btn-danger btn-sm" style="margin-top:8px;padding:4px 10px" data-remove="${esc(l.id)}">Remove</button></div>
+        <div class="qty"><button data-dec="${esc(l.id)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.id)}">+</button></div>
+      </div>`).join("");
+    foot.innerHTML = `
+      <div class="sum"><span>Items</span><span>${cartCount()}</span></div>
+      <div class="sum"><span>Subtotal</span><span>${money(cartSubtotal())}</span></div>
+      <p class="sec-note" style="margin:6px 0 4px">Delivery fee is added at checkout.</p>
+      <button class="btn btn-primary btn-block" id="checkoutBtn">Checkout</button>
+      <button class="btn btn-wa btn-block" id="waBtn">Reserve on WhatsApp · pay at shop</button>`;
+  }
+
+  function openDrawer() { $("drawer").classList.add("on"); $("overlay").classList.add("on"); renderDrawer(); }
+  function closeDrawer() { $("drawer").classList.remove("on"); $("overlay").classList.remove("on"); }
+  function openModal(id) { $(id).classList.add("on"); $("overlay").classList.add("on"); }
+  function closeModal(id) { $(id).classList.remove("on"); if (!$("drawer").classList.contains("on")) $("overlay").classList.remove("on"); }
+
+  // ===== Checkout =====
+  const selectedDelivery = () => document.querySelector('input[name="deliv"]:checked').value;
+  const selectedPayment = () => document.querySelector('input[name="pay"]:checked').value;
+
+  function feeFor(type, subtotal) {
+    if (type !== "delivery") return 0;
+    return subtotal >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
+  }
+
+  function refreshCheckout() {
+    const type = selectedDelivery();
+    const sub = cartSubtotal();
+    const fee = feeFor(type, sub);
+    $("addrBlock").classList.toggle("on", type === "delivery");
+    $("cashLabel").textContent = type === "delivery" ? "Cash on delivery" : "Pay at shop";
+    $("cashNote").textContent = type === "delivery" ? "Pay the delivery person" : "Pay when you collect";
+    $("delivNote").textContent = sub >= FREE_DELIVERY_ABOVE ? "Free on this order" : `₹${DELIVERY_FEE} · free above ${money(FREE_DELIVERY_ABOVE)}`;
+    $("sumItems").textContent = cartCount();
+    $("sumSub").textContent = money(sub);
+    $("sumFee").textContent = fee === 0 ? "Free" : money(fee);
+    $("sumTotal").textContent = money(sub + fee);
+  }
+
+  function openCheckout() {
+    if (!cart.length) return;
+    $("coError").textContent = "";
+    refreshCheckout();
+    closeDrawer();
+    openModal("checkoutModal");
+    setTimeout(() => $("coName").focus(), 60);
+  }
+
+  // Validates the form and builds the payload. Returns null if invalid.
+  function readCheckout() {
+    const name = cleanText($("coName").value, 80);
+    const phone = cleanPhone($("coPhone").value);
+    const email = cleanText($("coEmail").value, 120);
+    const type = selectedDelivery();
+    const err = msg => { $("coError").textContent = msg; return null; };
+
+    if (name.length < 2) return err("Please enter your name.");
+    if (!validMobile(phone)) return err("Please enter a valid 10-digit mobile number starting with 6-9.");
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err("Please enter a valid email, or leave it empty.");
+
+    let delivery = { type: "pickup" };
+    if (type === "delivery") {
+      const address = cleanText($("coAddress").value, 300);
+      const city = $("coCity").value;
+      const pin = String($("coPin").value).replace(/\D/g, "");
+      if (address.length < 10) return err("Please enter the full delivery address.");
+      if (!CITIES.includes(city)) return err("We deliver only in Rajapalayam, Sivakasi and Srivilliputhur.");
+      if (!/^\d{6}$/.test(pin)) return err("Please enter a valid 6-digit PIN code.");
+      delivery = { type: "delivery", address, city, pin };
+    }
+
+    $("coError").textContent = "";
+    return {
+      items: cart.map(l => ({ id: l.id, qty: l.qty })),
+      customer: { name, phone, email },
+      delivery,
+      paymentMethod: selectedPayment() === "online" ? "online" : "cash",
+    };
+  }
+
+  async function placeOrder() {
+    const payload = readCheckout();
+    if (!payload) return;
+    const btn = $("coPlace");
+    btn.disabled = true;
+    btn.textContent = "Placing order…";
+    try {
+      if (payload.paymentMethod === "online") await placeOnlineOrder(payload);
+      else await placeCashOrder(payload);
+    } catch (e) {
+      $("coError").textContent = "Network error. Please check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Place order";
+    }
+  }
+
+  async function placeCashOrder(payload) {
+    const res = await fetch(API_BASE + "/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("coError").textContent = data.error || "Could not place the order.";
+      await loadProducts();
+      return;
+    }
+    finishOrder(data.orderId, data.message || "Your order is placed.");
+  }
+
+  let razorpayReady = null;
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve();
+    if (!razorpayReady) {
+      razorpayReady = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "https://checkout.razorpay.com/v1/checkout.js";
+        s.onload = resolve;
+        s.onerror = () => { razorpayReady = null; reject(new Error("checkout")); };
+        document.head.appendChild(s);
+      });
+    }
+    return razorpayReady;
+  }
+
+  async function placeOnlineOrder(payload) {
+    const res = await fetch(API_BASE + "/payments/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("coError").textContent = data.error || "Could not start payment.";
+      await loadProducts();
+      return;
+    }
+    try {
+      await loadRazorpay();
+    } catch (e) {
+      $("coError").textContent = "Could not load the payment window. Check your connection, or choose cash.";
+      return;
+    }
+    const rzp = new window.Razorpay({
+      key: data.keyId,
+      amount: data.amount,
+      currency: data.currency,
+      name: "KB Computers",
+      description: "Order " + data.orderId,
+      order_id: data.rzpOrderId,
+      prefill: { name: payload.customer.name, contact: payload.customer.phone, email: payload.customer.email || undefined },
+      theme: { color: "#1d4ed8" },
+      handler: resp => verifyPayment(resp, data.orderId),
+      modal: { ondismiss: () => toast("Payment cancelled. Your cart is saved.") },
+    });
+    rzp.on("payment.failed", r => { $("coError").textContent = "Payment failed: " + (r?.error?.description || "please try again"); });
+    closeModal("checkoutModal");
+    rzp.open();
+  }
+
+  async function verifyPayment(resp, orderId) {
+    try {
+      const res = await fetch(API_BASE + "/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        clearCart();
+        finishOrder(data.orderId || orderId, data.message || "Payment successful.");
+      } else {
+        alert((data.error || "We could not confirm the payment.") + `\n\nOrder ID: ${orderId}\nPayment ID: ${resp.razorpay_payment_id}\nPlease WhatsApp us with these IDs.`);
+        await loadProducts();
+      }
+    } catch (e) {
+      alert(`Network error while confirming payment.\nOrder ID: ${orderId}\nPayment ID: ${resp.razorpay_payment_id}\nPlease WhatsApp us with these IDs.`);
+    }
+  }
+
+  function finishOrder(orderId, message) {
+    clearCart();
+    closeModal("checkoutModal");
+    $("okText").textContent = message;
+    $("okId").textContent = "Order ID: " + orderId;
+    openModal("successModal");
+    $("toPhone").value = "";
+    $("toId").value = orderId;
+    loadProducts();
+  }
+
+  // Reserve on WhatsApp (pay at shop) – reserves stock and opens WhatsApp.
+  async function reserveOnWhatsApp() {
+    if (!cart.length) return;
+    const btn = $("waBtn");
+    btn.disabled = true; btn.textContent = "Reserving stock…";
+    try {
+      const res = await fetch(API_BASE + "/stock/reserve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: cart.map(l => ({ id: l.id, qty: l.qty })) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Could not reserve stock. Please try again."); await loadProducts(); return; }
+      const lines = ["KB Computers - Shop Visit Request", "", ...cart.map(l => `${l.name} x ${l.qty} = ${money(l.price * l.qty)}`), "", "Payment will be made at the shop."];
+      const popup = window.open("https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(lines.join("\n")), "_blank", "noopener,noreferrer");
+      if (popup) { clearCart(); toast("Stock reserved · WhatsApp opened"); }
+      else alert("WhatsApp could not open, so your cart was kept. Please allow pop-ups or contact us on WhatsApp.");
+      await loadProducts();
+    } catch (e) {
+      alert("Network error. Please check your connection and try again.");
+    } finally {
+      const b = $("waBtn");
+      if (b) { b.disabled = false; b.textContent = "Reserve on WhatsApp · pay at shop"; }
+    }
+  }
+
+  // ===== Track order =====
+  async function trackOrder(e) {
+    e.preventDefault();
+    const id = cleanText($("toId").value, 32).toUpperCase();
+    const phone = cleanPhone($("toPhone").value);
+    if (!id || !validMobile(phone)) return alert("Enter a valid order ID and 10-digit mobile number.");
+    const out = $("toResult");
+    out.style.display = "block";
+    out.innerHTML = "Checking…";
+    try {
+      const res = await fetch(API_BASE + "/orders/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching order found")}</span>`; return; }
+      const items = (data.items || []).map(i => `<div class="sum"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("");
+      out.innerHTML = `
+        <div><b>${esc(data.id)}</b> · ${data.deliveryType === "delivery" ? "Home delivery · " + esc(data.city) : "Pick up at shop"}</div>
+        <div style="margin:10px 0"><span class="status ${["paid", "placed", "packed", "shipped", "ready", "delivered"].includes(data.status) ? (data.status === "delivered" ? "st-C" : "st-R") : data.status === "created" ? "st-A" : "st-O"}">${esc(STATUS_TEXT[data.status] || data.status)}</span></div>
+        ${data.status !== "created" && data.status !== "paid_stock_issue" ? `
+        <div style="display:flex;gap:6px;margin:12px 0">
+          ${STEP_LABELS.map((label, i) => {
+            const done = i <= (STEP_INDEX[data.status] ?? -1);
+            return `<div style="flex:1;text-align:center;font-size:.78rem;font-weight:${done ? 700 : 400};color:${done ? "#1a7f37" : "#8a8f98"}">
+              <div style="height:6px;border-radius:3px;margin-bottom:4px;background:${done ? "#1a7f37" : "#d9dde3"}"></div>${label}</div>`;
+          }).join("")}
+        </div>` : ""}
+        ${data.consignmentNo ? `
+        <div style="margin:10px 0;padding:10px 12px;border:1px dashed #1a7f37;border-radius:8px">
+          <div><b>Courier:</b> ${esc(data.courier || "-")}</div>
+          <div><b>Consignment no:</b> <span style="font-family:monospace;font-size:1.05rem">${esc(data.consignmentNo)}</span></div>
+        </div>` : ""}
+        ${items}
+        <div class="sum"><span>Delivery</span><span>${data.deliveryFee ? money(data.deliveryFee) : "Free"}</span></div>
+        <div class="sum" style="font-weight:800"><span>Total</span><span>${money(data.total)}</span></div>
+        <div class="muted" style="font-size:.85rem;margin-top:6px">Paid ${data.paymentMethod === "online" ? "online" : "in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
+    } catch (err) {
+      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+    }
+  }
+
+  // ===== Repairs =====
+  async function createRepair(e) {
+    e.preventDefault();
+    const name = cleanText($("rName").value, 80);
+    const phone = cleanPhone($("rPhone").value);
+    const device = cleanText($("rDevice").value, 120);
+    const problem = cleanText($("rProblem").value, 1000);
+    const priority = $("rPriority").value === "Urgent" ? "Urgent" : "Normal";
+    if (name.length < 2) return alert("Please enter your name.");
+    if (!validMobile(phone)) return alert("Please enter a valid 10-digit mobile number starting with 6-9.");
+    if (device.length < 2) return alert("Please enter the device.");
+    if (problem.length < 3) return alert("Please describe the problem.");
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.disabled = true; btn.textContent = "Creating…";
+    try {
+      const res = await fetch(API_BASE + "/repairs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, device, problem, priority }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(data.error || "Could not create repair call.");
+      const out = $("repairResult");
+      out.style.display = "block";
+      out.innerHTML = `<b>Repair call created</b><br>Call ID: <b>${esc(data.id)}</b><br><span class="muted">${esc(data.message || "")}</span>`;
+      e.target.reset();
+    } catch (err) {
+      alert("Network error. Please try again.");
+    } finally {
+      btn.disabled = false; btn.textContent = "Create repair call";
+    }
+  }
+
+  const STATUS_CLASS = { "Awaiting Accessories": "st-A", "In Progress": "st-P", "Ready for Pickup": "st-R", "Completed": "st-C", "Cancelled": "st-X" };
+  async function trackRepair(e) {
+    e.preventDefault();
+    const id = cleanText($("tId").value, 32).toUpperCase();
+    const phone = cleanPhone($("tPhone").value);
+    if (!id || !validMobile(phone)) return alert("Enter a valid Call ID and 10-digit mobile number.");
+    const out = $("trackResult");
+    out.style.display = "block";
+    out.innerHTML = "Checking…";
+    try {
+      const res = await fetch(API_BASE + "/repairs/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching repair call found")}</span>`; return; }
+      out.innerHTML = `
+        <div><b>${esc(data.device)}</b> · ${esc(data.priority)} priority</div>
+        <div style="margin:10px 0"><span class="status ${STATUS_CLASS[data.status] || ""}">${esc(data.status)}</span></div>
+        <div class="muted" style="font-size:.85rem;margin-top:6px">Created: ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
+        ${data.updated ? `<div class="muted" style="font-size:.85rem">Last updated: ${esc(new Date(data.updated).toLocaleString("en-IN"))}</div>` : ""}`;
+    } catch (err) {
+      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+    }
+  }
+
+  // ===== Wiring =====
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (t.dataset.more) { visibleCount += PAGE_SIZE; renderProducts(); }
+    else if (t.dataset.add) addToCart(t.dataset.add);
+    else if (t.dataset.inc) changeQty(t.dataset.inc, 1);
+    else if (t.dataset.dec) changeQty(t.dataset.dec, -1);
+    else if (t.dataset.remove) removeLine(t.dataset.remove);
+    else if (t.id === "checkoutBtn") openCheckout();
+    else if (t.id === "waBtn") reserveOnWhatsApp();
+    else if (t.id === "drawerBrowse") { closeDrawer(); location.hash = "#products"; }
+    else if (t.classList.contains("tab")) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("on"));
+      document.querySelectorAll(".area-panel").forEach(p => p.classList.remove("on"));
+      t.classList.add("on");
+      $(t.dataset.city).classList.add("on");
+    }
+  });
+  document.querySelectorAll("#stockChips .seg-btn").forEach(b => b.addEventListener("click", () => {
+    stockFilter = b.dataset.f;
+    document.querySelectorAll("#stockChips .seg-btn").forEach(x => x.classList.toggle("on", x === b));
+    resetPaging();
+  }));
+  document.querySelectorAll('input[name="deliv"], input[name="pay"]').forEach(r => r.addEventListener("change", refreshCheckout));
+  $("searchBox").addEventListener("input", resetPaging);
+  $("openCart").addEventListener("click", openDrawer);
+  $("closeCart").addEventListener("click", closeDrawer);
+  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); });
+  $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
+  $("coPlace").addEventListener("click", placeOrder);
+  $("okClose").addEventListener("click", () => closeModal("successModal"));
+  $("repairForm").addEventListener("submit", createRepair);
+  $("trackForm").addEventListener("submit", trackRepair);
+  $("trackOrderForm").addEventListener("submit", trackOrder);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); } });
+  $("year").textContent = new Date().getFullYear();
+
+  renderCartCount();
+  loadProducts();
+})();
