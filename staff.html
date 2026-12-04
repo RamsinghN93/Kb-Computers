@@ -5,45 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Staff Panel</title>
-  <style>
-    :root {
-      --bg: #0f172a; --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
-      --accent: #3b82f6; --danger: #ef4444; --success: #22c55e; --border: #334155;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background-image: radial-gradient(ellipse 80% 50% at 100% 0%, rgba(59,130,246,.18), transparent 50%), radial-gradient(ellipse 50% 40% at 0% 100%, rgba(124,58,237,.1), transparent 45%); font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
-    .container { max-width: 900px; margin: 0 auto; }
-    h1 { font-size: 1.4rem; }
-    h2 { font-size: 1.15rem; margin: 20px 0 12px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 10px; }
-    input, select, button {
-      font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); width: 100%; margin-top: 4px;
-    }
-    button { background: var(--accent); border: none; cursor: pointer; font-weight: 600; margin-top: 12px; }
-    button.secondary { background: var(--border); }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .row > * { flex: 1; min-width: 120px; }
-    .hidden { display: none !important; }
-    .msg { padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 0.9rem; }
-    .msg.error { background: #7f1d1d; color: #fecaca; }
-    .msg.success { background: #14532d; color: #bbf7d0; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    th { color: var(--muted); font-weight: 500; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
-    .badge.pending { background: #422006; color: #fbbf24; }
-    .badge.progress { background: #1e3a5f; color: #60a5fa; }
-    .badge.ready { background: #14532d; color: #4ade80; }
-    .badge.done { background: #1e293b; color: #94a3b8; }
-    .badge.cancel { background: #450a0a; color: #f87171; }
-    #loginBox { max-width: 360px; margin: 60px auto; }
-    .small { font-size: 0.85rem; color: var(--muted); }
-  </style>
+  <link rel="stylesheet" href="staff.css">
+  <link rel="stylesheet" href="utilities.css">
 </head>
 <body>
   <div class="container">
@@ -57,15 +22,15 @@
     </div>
 
     <div id="dashboard" class="hidden">
-      <div class="row" style="margin-bottom:12px;">
-        <h1 style="flex:1;">Staff Panel</h1>
-        <button class="secondary" id="logoutBtn" style="width:auto;">Logout</button>
+      <div class="row u17">
+        <h1 class="u13">Staff Panel</h1>
+        <button class="secondary u18" id="logoutBtn">Logout</button>
       </div>
 
       <div class="card">
         <h2>Your Name (required when updating)</h2>
         <input id="staffName" placeholder="Enter your name (e.g. Ramesh)" maxlength="60">
-        <p class="small" style="margin-top:8px;">This name will be saved when you change any status.</p>
+        <p class="small u6">This name will be saved when you change any status.</p>
       </div>
 
       <div class="card">

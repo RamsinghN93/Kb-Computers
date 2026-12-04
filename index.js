@@ -167,21 +167,21 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     renderCartCount();
     const body = $("cartBody"), foot = $("cartFoot");
     if (!cart.length) {
-      body.innerHTML = '<div class="empty-drawer"><div style="font-size:2.6rem">🛒</div><p style="margin:10px 0">Your cart is empty.</p><button class="btn btn-outline btn-sm" id="drawerBrowse">Browse the shop</button></div>';
+      body.innerHTML = '<div class="empty-drawer"><div class="u23">🛒</div><p class="u24">Your cart is empty.</p><button class="btn btn-outline btn-sm" id="drawerBrowse">Browse the shop</button></div>';
       foot.innerHTML = "";
       return;
     }
     body.innerHTML = cart.map(l => `
       <div class="line">
         <div class="mini">${esc(iconFor(l))}</div>
-        <div><b>${esc(l.name)}</b><div class="muted" style="font-size:.85rem">${money(l.price)} each</div>
-          <button class="btn btn-danger btn-sm" style="margin-top:8px;padding:4px 10px" data-remove="${esc(l.id)}">Remove</button></div>
+        <div><b>${esc(l.name)}</b><div class="muted u25">${money(l.price)} each</div>
+          <button class="btn btn-danger btn-sm u26" data-remove="${esc(l.id)}">Remove</button></div>
         <div class="qty"><button data-dec="${esc(l.id)}">−</button><span>${l.qty}</span><button data-inc="${esc(l.id)}">+</button></div>
       </div>`).join("");
     foot.innerHTML = `
       <div class="sum"><span>Items</span><span>${cartCount()}</span></div>
       <div class="sum"><span>Subtotal</span><span>${money(cartSubtotal())}</span></div>
-      <p class="sec-note" style="margin:6px 0 4px">Delivery fee is added at checkout.</p>
+      <p class="sec-note u27">Delivery fee is added at checkout.</p>
       <button class="btn btn-primary btn-block" id="checkoutBtn">Checkout</button>
       <button class="btn btn-wa btn-block" id="waBtn">Reserve on WhatsApp · pay at shop</button>`;
   }
@@ -410,30 +410,30 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         body: JSON.stringify({ id, phone }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching order found")}</span>`; return; }
+      if (!res.ok) { out.innerHTML = `<span class="u28">${esc(data.error || "No matching order found")}</span>`; return; }
       const items = (data.items || []).map(i => `<div class="sum"><span>${esc(i.name)} × ${i.qty}</span><span>${money(i.price * i.qty)}</span></div>`).join("");
       out.innerHTML = `
         <div><b>${esc(data.id)}</b> · ${data.deliveryType === "delivery" ? "Home delivery · " + esc(data.city) : "Pick up at shop"}</div>
-        <div style="margin:10px 0"><span class="status ${["paid", "placed", "packed", "shipped", "ready", "delivered"].includes(data.status) ? (data.status === "delivered" ? "st-C" : "st-R") : data.status === "created" ? "st-A" : "st-O"}">${esc(STATUS_TEXT[data.status] || data.status)}</span></div>
+        <div class="u24"><span class="status ${["paid", "placed", "packed", "shipped", "ready", "delivered"].includes(data.status) ? (data.status === "delivered" ? "st-C" : "st-R") : data.status === "created" ? "st-A" : "st-O"}">${esc(STATUS_TEXT[data.status] || data.status)}</span></div>
         ${!["created", "paid_stock_issue", "cancelled"].includes(data.status) ? `
-        <div style="display:flex;gap:6px;margin:12px 0">
+        <div class="track-steps">
           ${STEP_LABELS.map((label, i) => {
             const done = i <= (STEP_INDEX[data.status] ?? -1);
-            return `<div style="flex:1;text-align:center;font-size:.78rem;font-weight:${done ? 700 : 400};color:${done ? "#1a7f37" : "#8a8f98"}">
-              <div style="height:6px;border-radius:3px;margin-bottom:4px;background:${done ? "#1a7f37" : "#d9dde3"}"></div>${label}</div>`;
+            return `<div class="track-step${done ? " done" : ""}">
+              <div class="track-bar"></div>${label}</div>`;
           }).join("")}
         </div>` : ""}
         ${data.consignmentNo ? `
-        <div style="margin:10px 0;padding:10px 12px;border:1px dashed #1a7f37;border-radius:8px">
+        <div class="u29">
           <div><b>Courier:</b> ${esc(data.courier || "-")}</div>
-          <div><b>Consignment no:</b> <span style="font-family:monospace;font-size:1.05rem">${esc(data.consignmentNo)}</span></div>
+          <div><b>Consignment no:</b> <span class="u30">${esc(data.consignmentNo)}</span></div>
         </div>` : ""}
         ${items}
         <div class="sum"><span>Delivery</span><span>${data.deliveryFee ? money(data.deliveryFee) : "Free"}</span></div>
-        <div class="sum" style="font-weight:800"><span>Total</span><span>${money(data.total)}</span></div>
-        <div class="muted" style="font-size:.85rem;margin-top:6px">Paid ${data.paymentMethod === "online" ? "online" : "in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
+        <div class="sum u31"><span>Total</span><span>${money(data.total)}</span></div>
+        <div class="muted u32">Paid ${data.paymentMethod === "online" ? "online" : "in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
     } catch (err) {
-      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+      out.innerHTML = '<span class="u28">Network error. Please try again.</span>';
     }
   }
 
@@ -487,14 +487,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         body: JSON.stringify({ id, phone }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { out.innerHTML = `<span style="color:var(--red)">${esc(data.error || "No matching repair call found")}</span>`; return; }
+      if (!res.ok) { out.innerHTML = `<span class="u28">${esc(data.error || "No matching repair call found")}</span>`; return; }
       out.innerHTML = `
         <div><b>${esc(data.device)}</b> · ${esc(data.priority)} priority</div>
-        <div style="margin:10px 0"><span class="status ${STATUS_CLASS[data.status] || ""}">${esc(data.status)}</span></div>
-        <div class="muted" style="font-size:.85rem;margin-top:6px">Created: ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
-        ${data.updated ? `<div class="muted" style="font-size:.85rem">Last updated: ${esc(new Date(data.updated).toLocaleString("en-IN"))}</div>` : ""}`;
+        <div class="u24"><span class="status ${STATUS_CLASS[data.status] || ""}">${esc(data.status)}</span></div>
+        <div class="muted u32">Created: ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
+        ${data.updated ? `<div class="muted u25">Last updated: ${esc(new Date(data.updated).toLocaleString("en-IN"))}</div>` : ""}`;
     } catch (err) {
-      out.innerHTML = '<span style="color:var(--red)">Network error. Please try again.</span>';
+      out.innerHTML = '<span class="u28">Network error. Please try again.</span>';
     }
   }
 

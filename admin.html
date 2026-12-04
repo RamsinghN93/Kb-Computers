@@ -5,90 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Admin</title>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #3b82f6;
-      --danger: #ef4444;
-      --success: #22c55e;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background-image: radial-gradient(ellipse 80% 50% at 100% 0%, rgba(59,130,246,.18), transparent 50%), radial-gradient(ellipse 50% 40% at 0% 100%, rgba(124,58,237,.1), transparent 45%);
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      min-height: 100vh;
-      padding: 16px;
-    }
-    .container { max-width: 960px; margin: 0 auto; }
-    h1 { font-size: 1.5rem; margin-bottom: 8px; }
-    h2 { font-size: 1.15rem; margin: 20px 0 12px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 10px; }
-    input, select, button, textarea {
-      font: inherit;
-      padding: 10px 14px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      width: 100%;
-      margin-top: 4px;
-    }
-    button {
-      background: var(--accent);
-      border: none;
-      cursor: pointer;
-      font-weight: 600;
-      margin-top: 12px;
-    }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    button.secondary { background: var(--border); }
-    button.danger { background: var(--danger); }
-    button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; }
-    .row > * { flex: 1; min-width: 120px; }
-    .hidden { display: none !important; }
-    .msg { padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 0.9rem; }
-    .msg.error { background: #7f1d1d; color: #fecaca; }
-    .msg.success { background: #14532d; color: #bbf7d0; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    th { color: var(--muted); font-weight: 500; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .badge.pending { background: #422006; color: #fbbf24; }
-    .badge.progress { background: #1e3a5f; color: #60a5fa; }
-    .badge.ready { background: #14532d; color: #4ade80; }
-    .badge.done { background: #1e293b; color: #94a3b8; }
-    .badge.cancel { background: #450a0a; color: #f87171; }
-    #loginBox { max-width: 360px; margin: 60px auto; }
-    .small { font-size: 0.85rem; color: var(--muted); }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
-    .icon-preview { font-size: 1.6rem; margin-left: 8px; }
-  
-.stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat{background:linear-gradient(135deg,#172554,#1e293b);border:1px solid var(--border,#334155);border-radius:12px;padding:16px;color:#fff}.stat .num{font-size:1.55rem;font-weight:800}.stat .label{margin-top:2px;color:#cbd5e1;font-size:.82rem}.tool-row{display:flex;gap:10px;flex-wrap:wrap}.tool-row>*{flex:1;min-width:180px}.file-input{display:none}.hint{margin-top:8px;font-size:.8rem;color:var(--muted,#64748b)}@media(max-width:600px){.stat-grid{grid-template-columns:1fr}}
-</style>
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="utilities.css">
 </head>
 <body>
   <div class="container">
@@ -105,8 +25,8 @@
 
     <!-- DASHBOARD -->
     <div id="dashboard" class="hidden">
-      <div class="row" style="align-items:center; margin-bottom:12px;">
-        <h1 style="flex:1;">KB Admin</h1>
+      <div class="row u12">
+        <h1 class="u13">KB Admin</h1>
         <button class="secondary small" id="logoutBtn">Logout</button>
       </div>
 
@@ -117,7 +37,7 @@
       </div>
 
       <div class="card">
-        <h2 style="margin-top:0;">Product Tools</h2>
+        <h2 class="u14">Product Tools</h2>
         <div class="tool-row">
           <button id="exportCsvBtn" class="secondary">⬇ Export Products CSV</button>
           <button id="importCsvBtn">⬆ Import Products CSV</button>
@@ -151,8 +71,8 @@
           </div>
           <div>
             <label>Icon (emoji or text)</label>
-            <div class="row" style="align-items:center;">
-              <input id="pIcon" placeholder="🧠 or SSD" maxlength="10" style="flex:1;">
+            <div class="row u15">
+              <input class="u13" id="pIcon" placeholder="🧠 or SSD" maxlength="10">
               <span class="icon-preview" id="iconPreview"></span>
             </div>
           </div>
@@ -162,7 +82,7 @@
           </div>
         </div>
 
-        <div class="row" style="margin-top:12px;">
+        <div class="row u16">
           <button id="saveProductBtn">Save Product</button>
           <button class="secondary" id="clearFormBtn">Clear Form</button>
         </div>
@@ -171,7 +91,7 @@
       <!-- PRODUCT LIST -->
       <div class="card">
         <h2>All Products</h2>
-        <div class="tool-row" style="margin-bottom:12px;">
+        <div class="tool-row u17">
           <input id="productSearch" type="search" placeholder="🔎 Search name, ID or tag..." autocomplete="off">
           <select id="productStockFilter"><option value="all">All stock</option><option value="in">In stock</option><option value="low">Low stock (1–3)</option><option value="out">Out of stock</option></select>
         </div>

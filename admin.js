@@ -126,7 +126,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     function renderProductTable(products) {
       if (!products.length) { $("stockTable").textContent="No matching products."; return; }
       let html=`<table><thead><tr><th>Icon</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
-      for(const p of products){html+=`<tr><td style="font-size:1.3rem;">${escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
+      for(const p of products){html+=`<tr><td class="u33">${escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
       html+=`</tbody></table>`; $("stockTable").innerHTML=html;
       $("stockTable").querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>{const p=allProducts.find(x=>x.id===btn.dataset.edit);if(!p)return;editingId=p.id;$("formTitle").textContent="Edit Product";$("pId").value=p.id;$("pId").disabled=true;$("pName").value=p.name;$("pPrice").value=p.price;$("pStock").value=p.stock;$("pIcon").value=p.icon||"";$("pTag").value=p.tag||"";$("iconPreview").textContent=p.icon||"";window.scrollTo({top:0,behavior:"smooth"});});
       $("stockTable").querySelectorAll("[data-del]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Delete this product?"))return;try{await api("/admin/product/delete",{method:"POST",body:JSON.stringify({id:btn.dataset.del})});showMsg($("stockMsg"),"Product deleted","success");await loadProducts();setTimeout(()=>hideMsg($("stockMsg")),2000)}catch(e){showMsg($("stockMsg"),e.message,"error")}});
@@ -171,7 +171,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
             <td>${escapeHtml(r.device)}<br><span class="small">${escapeHtml(r.priority)}</span></td>
             <td><span class="badge ${badgeClass}">${escapeHtml(r.status)}</span></td>
             <td>
-              <select data-id="${escapeHtml(r.id)}" style="width:auto;min-width:140px;padding:6px;">
+              <select class="u34" data-id="${escapeHtml(r.id)}">
                 <option value="Awaiting Accessories">Awaiting Accessories</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Ready for Pickup">Ready for Pickup</option>

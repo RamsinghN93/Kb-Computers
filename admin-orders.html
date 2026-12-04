@@ -4,52 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <title>KB Computers · Orders (Admin)</title>
-<style>
-  :root { --ink:#0f172a; --ink2:#334155; --muted:#64748b; --line:#e5e7eb; --soft:#f5f7fa; --brand:#1d4ed8; --green:#15803d; --green-soft:#dcfce7; --amber:#b45309; --amber-soft:#fef3c7; --red:#b91c1c; --red-soft:#fee2e2; --blue-soft:#dbeafe; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: Inter, "Segoe UI", system-ui, Arial, sans-serif; background: var(--soft); color: var(--ink); font-size: .92rem; }
-  header { background: var(--ink); color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  header h1 { font-size: 1.1rem; }
-  header small { color: #94a3b8; }
-  main { padding: 22px 24px 40px; max-width: 1320px; margin: 0 auto; }
-  .login { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px; max-width: 420px; margin: 40px auto; }
-  .login h2 { margin-bottom: 12px; font-size: 1.05rem; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
-  input, select { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; }
-  .btn { border: 1px solid transparent; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; font: inherit; }
-  .btn-primary { background: var(--brand); color: #fff; }
-  .btn-outline { background: #fff; color: var(--ink); border-color: #cbd5e1; }
-  .btn-sm { padding: 6px 10px; font-size: .82rem; }
-  .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
-  .stat { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
-  .stat b { display: block; font-size: 1.4rem; }
-  .stat span { color: var(--muted); font-size: .82rem; }
-  .table-wrap { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; min-width: 980px; }
-  th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-  th { background: #f8fafc; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); position: sticky; top: 0; }
-  td small { color: var(--muted); }
-  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
-  .s-created { background: var(--amber-soft); color: var(--amber); }
-  .s-paid, .s-placed { background: var(--blue-soft); color: var(--brand); }
-  .s-ready { background: var(--amber-soft); color: var(--amber); }
-  .s-packed { background: var(--blue-soft); color: var(--brand); }
-  .s-shipped { background: var(--amber-soft); color: var(--amber); }
-  .s-delivered { background: var(--green-soft); color: var(--green); }
-  .s-paid_stock_issue { background: var(--red-soft); color: var(--red); }
-  .empty { padding: 30px; text-align: center; color: var(--muted); }
-  .msg { margin: 10px 0; color: var(--red); min-height: 1.2em; }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-</style>
+<link rel="stylesheet" href="admin-orders.css">
+<link rel="stylesheet" href="utilities.css">
 </head>
 <body>
 
 <header>
   <div><h1>KB Computers · Orders</h1><small>Admin only. Online and cash orders.</small></div>
-  <div class="row" id="topBar" style="margin:0;display:none">
+  <div class="row u19" id="topBar">
     <button class="btn btn-outline btn-sm" id="refreshBtn">Refresh</button>
     <button class="btn btn-outline btn-sm" id="logoutBtn">Sign out</button>
   </div>
@@ -59,14 +23,14 @@
   <section class="login" id="loginBox">
     <h2>Admin sign-in</h2>
     <div class="row">
-      <input type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password" style="flex:1">
+      <input class="u13" type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password">
       <button class="btn btn-primary" id="loginBtn">Open orders</button>
     </div>
     <div class="msg" id="loginMsg"></div>
-    <p class="muted" style="color:var(--muted);font-size:.85rem">The password is kept only in this browser tab and cleared when you sign out or close it.</p>
+    <p class="muted u20">The password is kept only in this browser tab and cleared when you sign out or close it.</p>
   </section>
 
-  <section id="ordersBox" style="display:none">
+  <section class="u21" id="ordersBox">
     <div class="stats">
       <div class="stat"><b id="sTotal">0</b><span>Orders (latest 200)</span></div>
       <div class="stat"><b id="sPaid">0</b><span>Paid online</span></div>
@@ -91,7 +55,7 @@
         <option value="pickup">Pickup</option>
         <option value="delivery">Delivery</option>
       </select>
-      <input id="fSearch" placeholder="Search name, phone or order ID" style="flex:1;min-width:220px">
+      <input class="u22" id="fSearch" placeholder="Search name, phone or order ID">
     </div>
     <div class="msg" id="actionMsg"></div>
     <div class="table-wrap">

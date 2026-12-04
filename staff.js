@@ -76,7 +76,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
             <td><span class="badge ${badgeClass}">${escapeHtml(r.status)}</span></td>
             <td class="small">${escapeHtml(r.updated_by || "-")}</td>
             <td>
-              <select data-id="${escapeHtml(r.id)}" style="width:auto;min-width:140px;padding:6px;">
+              <select class="u34" data-id="${escapeHtml(r.id)}">
                 <option value="Awaiting Accessories">Awaiting Accessories</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Ready for Pickup">Ready for Pickup</option>
