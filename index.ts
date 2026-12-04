@@ -394,8 +394,19 @@ async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const origin = request.headers.get("Origin");
-    const path = new URL(request.url).pathname;
+    const reqUrl = new URL(request.url);
+    const path = reqUrl.pathname;
     const now = Math.floor(Date.now() / 1000);
+
+    // Plain HTTP is never served: send every path to the same URL on HTTPS.
+    // 301 for normal page loads; 308 for POST etc. so the method and body are kept.
+    if (reqUrl.protocol === "http:") {
+      reqUrl.protocol = "https:";
+      const status = request.method === "GET" || request.method === "HEAD" ? 301 : 308;
+      return withSecurityHeaders(
+        new Response(null, { status, headers: { Location: reqUrl.toString() } })
+      );
+    }
 
     // Basic request hygiene. The webhook skips the Content-Type check: Razorpay sets its own headers.
     if (request.method === "POST") {
