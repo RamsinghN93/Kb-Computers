@@ -15,10 +15,13 @@ export interface Env {
   RAZORPAY_KEY_ID: string;
   RAZORPAY_KEY_SECRET: string;
   RAZORPAY_WEBHOOK_SECRET: string;
+  /** The website files (index.html, admin.html, *.js, *.css), from [assets] in wrangler.toml. */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
 const ALLOWED_ORIGINS = [
-  "https://kb-computers.pages.dev", // Cloudflare Pages (main site, sends security headers)
+  "https://kb-computers-api.nramsingh93.workers.dev", // the website, served by this Worker
+  "https://kb-computers.pages.dev", // Cloudflare Pages, if used instead
   "https://ramsinghn93.github.io", // old GitHub Pages site; remove once it's switched off
   "http://localhost:5500",
   "http://127.0.0.1:5500",
@@ -112,6 +115,70 @@ const SECURITY_HEADERS: Record<string, string> = {
   // Blocks other sites from embedding responses via <img>/<script>; normal CORS fetches are unaffected.
   "Cross-Origin-Resource-Policy": "same-origin",
 };
+
+// ---------- Website pages (served from [assets]) ----------
+
+const API_ORIGIN = "https://kb-computers-api.nramsingh93.workers.dev";
+
+// Strict CSP: nothing inline, nothing from other sites except Razorpay checkout on the shop.
+const SHOP_CSP = [
+  "default-src 'none'",
+  "script-src 'self' https://checkout.razorpay.com",
+  "style-src 'self'",
+  "img-src 'self' data: https://*.razorpay.com",
+  "font-src 'self'",
+  `connect-src 'self' ${API_ORIGIN} https://*.razorpay.com`,
+  "frame-src https://*.razorpay.com",
+  "form-action 'self' https://*.razorpay.com",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "manifest-src 'self'",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests",
+].join("; ");
+
+const STAFF_CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self'",
+  "font-src 'self'",
+  `connect-src 'self' ${API_ORIGIN}`,
+  "frame-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "upgrade-insecure-requests",
+].join("; ");
+
+const PAGE_HEADERS: Record<string, string> = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy":
+    'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), magnetometer=(), gyroscope=(), accelerometer=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")',
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+function isStaffPage(path: string): boolean {
+  return /^\/(admin|staff)/.test(path) && !path.startsWith("/admin/") && !path.startsWith("/staff/");
+}
+
+/** Adds the security headers to a website file served from [assets]. */
+function withPageHeaders(res: Response, path: string): Response {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(PAGE_HEADERS)) out.headers.set(k, v);
+  out.headers.delete("Access-Control-Allow-Origin");
+  out.headers.set("Content-Security-Policy", isStaffPage(path) ? STAFF_CSP : SHOP_CSP);
+  if (isStaffPage(path)) {
+    out.headers.set("Cache-Control", "no-store");
+    out.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  return out;
+}
 
 /** Reads a request body, giving up (null) as soon as it passes `max` bytes. */
 async function readCappedBody(request: Request, max: number): Promise<ArrayBuffer | null> {
@@ -420,8 +487,14 @@ export default {
       if (body === null) return withSecurityHeaders(json({ error: "Request too large" }, 413, origin));
       request = new Request(request.url, { method: "POST", headers: request.headers, body });
     }
-    if (!["GET", "POST", "OPTIONS"].includes(request.method))
+    if (!["GET", "HEAD", "POST", "OPTIONS"].includes(request.method))
       return withSecurityHeaders(json({ error: "Method not allowed" }, 405, origin));
+
+    // Website pages and files. Anything that isn't a file falls through to the API below.
+    if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
+      const asset = await env.ASSETS.fetch(request);
+      if (asset.status !== 404) return withPageHeaders(asset, path);
+    }
 
     // Rate limiting. If D1 has a problem we let the request through rather than take the shop down.
     let authFailKey = "";
