@@ -18,7 +18,8 @@ export interface Env {
 }
 
 const ALLOWED_ORIGINS = [
-  "https://ramsinghn93.github.io",
+  "https://kb-computers.pages.dev", // Cloudflare Pages (main site, sends security headers)
+  "https://ramsinghn93.github.io", // old GitHub Pages site; remove once it's switched off
   "http://localhost:5500",
   "http://127.0.0.1:5500",
 ];
