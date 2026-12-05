@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://kb-computers-api.nramsingh93.workers.dev; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Staff Panel</title>
   <link rel="stylesheet" href="staff.css">
   <link rel="stylesheet" href="utilities.css">
@@ -34,6 +34,14 @@
       </div>
 
       <div class="card">
+        <h2>Product Photos</h2>
+        <p class="small">Add or change a product's photo. Take it in good light on a plain background.</p>
+        <div id="photoMsg" class="msg hidden"></div>
+        <div id="photoList" class="photo-list"></div>
+        <input type="file" id="photoInput" accept="image/*" class="hidden" aria-label="Choose product photo">
+      </div>
+
+      <div class="card">
         <h2>Repair Calls</h2>
         <div id="repairMsg" class="msg hidden"></div>
         <div id="repairTable"></div>
@@ -41,6 +49,7 @@
     </div>
   </div>
 
+  <script src="photo.js"></script>
   <script src="staff.js"></script>
 </body>
 </html>

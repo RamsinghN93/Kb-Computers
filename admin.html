@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://kb-computers-api.nramsingh93.workers.dev; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Admin</title>
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="utilities.css">
@@ -97,6 +97,7 @@
         </div>
         <div id="stockMsg" class="msg hidden"></div>
         <div id="stockTable"></div>
+        <input type="file" id="photoInput" accept="image/*" class="hidden" aria-label="Choose product photo">
       </div>
 
       <!-- REPAIRS -->
@@ -108,6 +109,7 @@
     </div>
   </div>
 
+  <script src="photo.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

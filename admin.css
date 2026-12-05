@@ -78,3 +78,5 @@ th { color: var(--muted); font-weight: 500; }
 .icon-preview { font-size: 1.6rem; margin-left: 8px; }
   
 .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat{background:linear-gradient(135deg,#172554,#1e293b);border:1px solid var(--border,#334155);border-radius:12px;padding:16px;color:#fff}.stat .num{font-size:1.55rem;font-weight:800}.stat .label{margin-top:2px;color:#cbd5e1;font-size:.82rem}.tool-row{display:flex;gap:10px;flex-wrap:wrap}.tool-row>*{flex:1;min-width:180px}.file-input{display:none}.hint{margin-top:8px;font-size:.8rem;color:var(--muted,#64748b)}@media(max-width:600px){.stat-grid{grid-template-columns:1fr}}
+/* Product photos */
+.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; display: block; background: #fff; }

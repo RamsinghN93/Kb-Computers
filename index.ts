@@ -35,6 +35,10 @@ const MAX_TEXT = 1000;
 const MAX_ID = 32;
 const MAX_ITEMS_PER_RESERVE = 30;
 const MAX_BODY_BYTES = 32 * 1024; // the largest real request (a full cart) is a few KB
+// Product photos are resized on the phone before upload; this is a generous ceiling.
+const MAX_IMAGE_BYTES = 600 * 1024;
+const MAX_UPLOAD_BODY_BYTES = 900 * 1024; // base64 of MAX_IMAGE_BYTES plus JSON
+const PHOTO_UPLOAD_PATHS = ["/admin/product/image", "/staff/product/image"];
 
 function corsHeaders(origin: string | null): HeadersInit {
   const allow =
@@ -119,6 +123,46 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+// ---------- Product photos ----------
+
+/** Works out the real image type from the file's first bytes. Only JPEG, PNG and WebP are allowed (no SVG). */
+function sniffImage(b: Uint8Array): string | null {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a)
+    return "image/png";
+  if (b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50)
+    return "image/webp";
+  return null;
+}
+
+/** Decodes and checks an uploaded photo. Returns the bytes and type, or an error message. */
+function parsePhoto(raw: unknown): { ok: true; b64: string; mime: string; size: number } | { ok: false; error: string } {
+  let b64 = String(raw ?? "");
+  const comma = b64.indexOf(",");
+  if (b64.startsWith("data:") && comma > 0) b64 = b64.slice(comma + 1);
+  b64 = b64.replace(/\s/g, "");
+  if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return { ok: false, error: "That file is not a valid image" };
+  let bin: string;
+  try { bin = atob(b64); } catch { return { ok: false, error: "That file is not a valid image" }; }
+  if (bin.length > MAX_IMAGE_BYTES) return { ok: false, error: "Photo is too large. Please use a smaller photo." };
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const mime = sniffImage(bytes);
+  if (!mime) return { ok: false, error: "Only JPEG, PNG or WebP photos are allowed" };
+  return { ok: true, b64, mime, size: bytes.length };
+}
+
+/** Adds an `image` address to each product that has a photo (with a version so browsers refresh it). */
+function withImageUrls(rows: any[]): any[] {
+  return rows.map(({ img_at, ...p }) => ({
+    ...p,
+    image: img_at ? `/images/${encodeURIComponent(p.id)}?v=${(Date.parse(img_at) || 0).toString(36)}` : "",
+  }));
+}
+
+const PRODUCTS_WITH_IMAGES_SQL = `SELECT p.id, p.name, p.price, p.icon, p.tag, p.stock, pi.updated_at AS img_at
+   FROM products p LEFT JOIN product_images pi ON pi.product_id = p.id ORDER BY p.id`;
+
 // ---------- Direct UPI payments ----------
 
 /** Returns the shop's UPI details if they are set and look valid. */
@@ -150,7 +194,7 @@ const SHOP_CSP = [
   "default-src 'none'",
   "script-src 'self' https://checkout.razorpay.com",
   "style-src 'self'",
-  "img-src 'self' data: https://*.razorpay.com",
+  `img-src 'self' data: ${API_ORIGIN} https://*.razorpay.com`,
   "font-src 'self'",
   `connect-src 'self' ${API_ORIGIN} https://*.razorpay.com`,
   "frame-src https://*.razorpay.com",
@@ -166,7 +210,7 @@ const STAFF_CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self'",
+  `img-src 'self' ${API_ORIGIN}`,
   "font-src 'self'",
   `connect-src 'self' ${API_ORIGIN}`,
   "frame-src 'none'",
@@ -569,7 +613,10 @@ export default {
           return withSecurityHeaders(json({ error: "Content-Type must be application/json" }, 415, origin));
       }
       // Read the body with a hard cap, whether or not the client sent Content-Length.
-      const body = await readCappedBody(request, MAX_BODY_BYTES);
+      const body = await readCappedBody(
+        request,
+        PHOTO_UPLOAD_PATHS.includes(path) ? MAX_UPLOAD_BODY_BYTES : MAX_BODY_BYTES
+      );
       if (body === null) return withSecurityHeaders(json({ error: "Request too large" }, 413, origin));
       request = new Request(request.url, { method: "POST", headers: request.headers, body });
     }
@@ -634,10 +681,33 @@ async function route(request: Request, env: Env): Promise<Response> {
     try {
       // ---------- PUBLIC: products ----------
       if (request.method === "GET" && url.pathname === "/products") {
-        const { results } = await env.DB.prepare(
-          "SELECT id, name, price, icon, tag, stock FROM products ORDER BY id"
-        ).all();
-        return json(results ?? [], 200, origin);
+        const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
+        return json(withImageUrls(results ?? []), 200, origin);
+      }
+
+      // ---------- PUBLIC: product photo ----------
+      if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/images/")) {
+        let id = "";
+        try { id = cleanText(decodeURIComponent(url.pathname.slice(8)), 40); } catch { id = ""; }
+        const row = id
+          ? await env.DB.prepare("SELECT mime, data FROM product_images WHERE product_id = ?")
+              .bind(id)
+              .first<{ mime: string; data: string }>()
+          : null;
+        if (!row) return json({ error: "Not found" }, 404, origin);
+        const bin = atob(row.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(request.method === "HEAD" ? null : bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": row.mime,
+            "Content-Length": String(bytes.length),
+            // Versioned addresses (?v=...) never change, so they can be cached for a year.
+            "Cache-Control": url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=300",
+            "Content-Disposition": "inline",
+          },
+        });
       }
 
       // ---------- PUBLIC: check stock before a WhatsApp shop-visit request ----------
@@ -883,10 +953,55 @@ async function route(request: Request, env: Env): Promise<Response> {
       if (request.method === "GET" && url.pathname === "/admin/products") {
         if (!isAdmin(request, env))
           return json({ error: "Unauthorized" }, 401, origin);
-        const { results } = await env.DB.prepare(
-          "SELECT id, name, price, icon, tag, stock FROM products ORDER BY id"
-        ).all();
-        return json(results ?? [], 200, origin);
+        const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
+        return json(withImageUrls(results ?? []), 200, origin);
+      }
+
+      // ---------- STAFF: products list (for photos only; no prices are changed here) ----------
+      if (request.method === "GET" && url.pathname === "/staff/products") {
+        if (!isStaff(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
+        return json(
+          withImageUrls(results ?? []).map((p: any) => ({ id: p.id, name: p.name, icon: p.icon, image: p.image })),
+          200,
+          origin
+        );
+      }
+
+      // ---------- ADMIN + STAFF: upload, replace or remove a product photo ----------
+      if (
+        request.method === "POST" &&
+        ["/admin/product/image", "/staff/product/image", "/admin/product/image/delete", "/staff/product/image/delete"].includes(url.pathname)
+      ) {
+        const asAdmin = url.pathname.startsWith("/admin/");
+        if (asAdmin ? !isAdmin(request, env) : !isStaff(request, env))
+          return json({ error: "Unauthorized" }, 401, origin);
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const id = cleanText(body?.id, 40);
+        const exists = id
+          ? await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(id).first()
+          : null;
+        if (!exists) return json({ error: "Product not found" }, 404, origin);
+
+        if (url.pathname.endsWith("/delete")) {
+          await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
+          return json({ success: true, message: "Photo removed" }, 200, origin);
+        }
+
+        const photo = parsePhoto(body?.image);
+        if (!photo.ok) return json({ error: photo.error }, 400, origin);
+        const who = asAdmin ? "admin" : "staff: " + (cleanText(body?.staffName, 60) || "unknown");
+        await env.DB.prepare(
+          `INSERT INTO product_images (product_id, mime, data, bytes, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(product_id) DO UPDATE SET
+             mime = excluded.mime, data = excluded.data, bytes = excluded.bytes,
+             updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+        )
+          .bind(id, photo.mime, photo.b64, photo.size, new Date().toISOString(), who)
+          .run();
+        return json({ success: true, message: "Photo saved" }, 200, origin);
       }
 
       // ---------- ADMIN: add / update product ----------
@@ -968,6 +1083,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         )
           .bind(id)
           .run();
+        await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
         if (result.meta.changes === 0)
           return json({ error: "Product not found" }, 404, origin);
         return json(

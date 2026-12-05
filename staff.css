@@ -33,3 +33,11 @@ th { color: var(--muted); font-weight: 500; }
 .badge.cancel { background: #450a0a; color: #f87171; }
 #loginBox { max-width: 360px; margin: 60px auto; }
 .small { font-size: 0.85rem; color: var(--muted); }
+/* Product photos */
+.photo-list { display: grid; gap: 8px; }
+.photo-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #e2e8f0; }
+.photo-thumb { width: 56px; height: 56px; flex: none; display: grid; place-items: center; font-size: 1.8rem; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #fff; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-name { flex: 1; min-width: 0; word-break: break-word; }
+.photo-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }

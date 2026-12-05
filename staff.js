@@ -35,6 +35,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         $("loginBox").classList.add("hidden");
         $("dashboard").classList.remove("hidden");
         loadRepairs();
+        loadPhotos();
       } catch (e) {
         staffPass = "";
         showMsg($("loginMsg"), "Wrong password", "error");
@@ -49,6 +50,50 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       $("password").value = "";
       $("staffName").value = "";
       hideMsg($("loginMsg"));
+    };
+
+    // ===== Product photos =====
+    let photoFor = null;
+    async function loadPhotos() {
+      try {
+        const products = await api("/staff/products");
+        if (!products.length) { $("photoList").textContent = "No products yet."; return; }
+        $("photoList").innerHTML = products.map(p => `
+          <div class="photo-row">
+            <div class="photo-thumb">${p.image ? `<img src="${escapeHtml(API_BASE + p.image)}" alt="" loading="lazy">` : escapeHtml(p.icon || "📦")}</div>
+            <div class="photo-name">${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></div>
+            <div class="photo-actions">
+              <button class="small" data-photo="${escapeHtml(p.id)}">${p.image ? "Change" : "Add photo"}</button>
+              ${p.image ? `<button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove</button>` : ""}
+            </div>
+          </div>`).join("");
+        $("photoList").querySelectorAll("[data-photo]").forEach(b => b.onclick = () => {
+          photoFor = b.dataset.photo; $("photoInput").value = ""; $("photoInput").click();
+        });
+        $("photoList").querySelectorAll("[data-unphoto]").forEach(b => b.onclick = async () => {
+          if (!confirm("Remove this product's photo?")) return;
+          try {
+            await api("/staff/product/image/delete", { method: "POST", body: JSON.stringify({ id: b.dataset.unphoto }) });
+            showMsg($("photoMsg"), "Photo removed", "success");
+            loadPhotos();
+          } catch (e) { showMsg($("photoMsg"), e.message, "error"); }
+        });
+      } catch (e) { showMsg($("photoMsg"), e.message, "error"); }
+    }
+    $("photoInput").onchange = async () => {
+      const file = $("photoInput").files[0];
+      const id = photoFor;
+      if (!file || !id) return;
+      const staffName = $("staffName").value.trim();
+      if (!staffName) { showMsg($("photoMsg"), "Enter your name at the top first.", "error"); return; }
+      showMsg($("photoMsg"), "Preparing photo…", "success");
+      try {
+        const photo = await window.KBPhoto.prepare(file);
+        showMsg($("photoMsg"), `Uploading photo (${Math.round(photo.bytes / 1024)} KB)…`, "success");
+        await api("/staff/product/image", { method: "POST", body: JSON.stringify({ id, image: photo.base64, staffName }) });
+        showMsg($("photoMsg"), "Photo saved. It's live in the shop now.", "success");
+        loadPhotos();
+      } catch (e) { showMsg($("photoMsg"), e.message, "error"); }
     };
 
     async function loadRepairs() {

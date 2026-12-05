@@ -128,7 +128,9 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       return `
         <div class="product">
           ${p.tag ? `<span class="badge-tag">${esc(p.tag)}</span>` : ""}
-          <div class="art">${esc(iconFor(p))}</div>
+          ${p.image
+            ? `<div class="art has-photo"><img src="${esc(API_BASE + p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async"></div>`
+            : `<div class="art">${esc(iconFor(p))}</div>`}
           <div class="pname">${esc(p.name)}</div>
           <div class="price-row"><span class="price">${money(p.price)}</span><span class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</span></div>
           ${btn}

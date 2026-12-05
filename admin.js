@@ -125,12 +125,33 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     }
     function renderProductTable(products) {
       if (!products.length) { $("stockTable").textContent="No matching products."; return; }
-      let html=`<table><thead><tr><th>Icon</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
-      for(const p of products){html+=`<tr><td class="u33">${escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
+      let html=`<table><thead><tr><th>Photo</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
+      for(const p of products){html+=`<tr><td class="u33">${p.image?`<img class="thumb" src="${escapeHtml(API_BASE+p.image)}" alt="" loading="lazy">`:escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small" data-photo="${escapeHtml(p.id)}">${p.image?"Change photo":"Add photo"}</button>${p.image?` <button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove photo</button>`:""} <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
       html+=`</tbody></table>`; $("stockTable").innerHTML=html;
       $("stockTable").querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>{const p=allProducts.find(x=>x.id===btn.dataset.edit);if(!p)return;editingId=p.id;$("formTitle").textContent="Edit Product";$("pId").value=p.id;$("pId").disabled=true;$("pName").value=p.name;$("pPrice").value=p.price;$("pStock").value=p.stock;$("pIcon").value=p.icon||"";$("pTag").value=p.tag||"";$("iconPreview").textContent=p.icon||"";window.scrollTo({top:0,behavior:"smooth"});});
+      $("stockTable").querySelectorAll("[data-photo]").forEach(btn=>btn.onclick=()=>{photoFor=btn.dataset.photo;$("photoInput").value="";$("photoInput").click();});
+      $("stockTable").querySelectorAll("[data-unphoto]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Remove this product's photo? The shop will show its icon instead."))return;try{await api("/admin/product/image/delete",{method:"POST",body:JSON.stringify({id:btn.dataset.unphoto})});showMsg($("stockMsg"),"Photo removed","success");await loadProducts();}catch(e){showMsg($("stockMsg"),e.message,"error")}});
       $("stockTable").querySelectorAll("[data-del]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Delete this product?"))return;try{await api("/admin/product/delete",{method:"POST",body:JSON.stringify({id:btn.dataset.del})});showMsg($("stockMsg"),"Product deleted","success");await loadProducts();setTimeout(()=>hideMsg($("stockMsg")),2000)}catch(e){showMsg($("stockMsg"),e.message,"error")}});
     }
+    // ===== Product photos =====
+    let photoFor = null;
+    $("photoInput").onchange = async () => {
+      const file = $("photoInput").files[0];
+      const id = photoFor;
+      if (!file || !id) return;
+      showMsg($("stockMsg"), "Preparing photo…", "success");
+      try {
+        const photo = await window.KBPhoto.prepare(file);
+        showMsg($("stockMsg"), `Uploading photo (${Math.round(photo.bytes / 1024)} KB)…`, "success");
+        await api("/admin/product/image", { method: "POST", body: JSON.stringify({ id, image: photo.base64 }) });
+        showMsg($("stockMsg"), "Photo saved. It's live in the shop now.", "success");
+        await loadProducts();
+        setTimeout(() => hideMsg($("stockMsg")), 3000);
+      } catch (e) {
+        showMsg($("stockMsg"), e.message, "error");
+      }
+    };
+
     async function loadProducts() {
       try { allProducts=await api("/admin/products"); setDashboardStats(); filterProducts(); }
       catch(e){showMsg($("stockMsg"),e.message,"error");}
