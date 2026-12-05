@@ -249,6 +249,8 @@ type LimitRule = { bucket: string; limit: number; windowSec: number };
 const RULE_TRACK: LimitRule = { bucket: "track", limit: 15, windowSec: 600 };      // 15 lookups / 10 min
 const RULE_CREATE: LimitRule = { bucket: "create", limit: 10, windowSec: 600 };    // 10 orders/repairs/reserves / 10 min
 const RULE_VERIFY: LimitRule = { bucket: "verify", limit: 20, windowSec: 600 };
+// Wrong mobile numbers tried against one order/repair ID, from anywhere: 5 per hour.
+const RULE_ID_FAIL: LimitRule = { bucket: "idfail", limit: 5, windowSec: 3600 };
 const RULE_AUTH_FAIL: LimitRule = { bucket: "authfail", limit: 10, windowSec: 900 }; // 10 wrong passwords / 15 min
 
 function limitRuleFor(method: string, path: string): LimitRule | null {
@@ -334,6 +336,23 @@ function isStaff(request: Request, env: Env): boolean {
   if (!expected) return false;
   return timingSafeEqual(provided, expected);
 }
+
+/** 9876543210 -> 98XXXXX210 */
+function maskPhone(phone: unknown): string {
+  const p = String(phone ?? "");
+  return p.length >= 6 ? p.slice(0, 2) + "X".repeat(p.length - 5) + p.slice(-3) : "XXXX";
+}
+
+/** Returns true if this order/repair ID has had too many wrong-phone lookups. Fails open. */
+async function idLocked(env: Env, id: string): Promise<boolean> {
+  try {
+    return (await peekLimit(env, "idfail:" + id, RULE_ID_FAIL, Math.floor(Date.now() / 1000))) >= RULE_ID_FAIL.limit;
+  } catch { return false; }
+}
+async function recordIdFail(env: Env, id: string): Promise<void> {
+  try { await hitLimit(env, "idfail:" + id, RULE_ID_FAIL, Math.floor(Date.now() / 1000)); } catch { /* ignore */ }
+}
+const LOCKED_MSG = "Too many wrong attempts for this ID. Please try again in an hour or contact the shop.";
 
 /** Reads {id, phone} from a POST JSON body. */
 async function readTrackQuery(request: Request): Promise<{ id: string; phone: string } | null> {
@@ -445,7 +464,7 @@ function parsePaymentMethod(body: any): "online" | "cash" | "upi" | null {
 }
 
 type FinalizeResult = {
-  result: "paid" | "already" | "stock_issue" | "not_found";
+  result: "paid" | "already" | "stock_issue" | "not_found" | "unconfirmed";
   orderId?: string;
 };
 
@@ -453,11 +472,49 @@ type FinalizeResult = {
  * Marks an online order as paid and reduces stock. Called by both /payments/verify
  * and the webhook, so it must be safe to call twice.
  */
+/**
+ * Asks Razorpay directly whether this payment really paid this order in full.
+ * A valid signature proves the IDs came from Razorpay; this also checks the
+ * amount, currency and status, and captures the payment if it is only authorised.
+ */
+async function confirmWithRazorpay(
+  env: Env,
+  paymentId: string,
+  rzpOrderId: string,
+  amountPaise: number
+): Promise<boolean> {
+  if (!/^pay_[A-Za-z0-9]{6,40}$/.test(paymentId)) return false;
+  const auth = "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET);
+  try {
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, { headers: { Authorization: auth } });
+    if (!res.ok) return false;
+    const p = (await res.json()) as { order_id?: string; amount?: number; currency?: string; status?: string };
+    if (p.order_id !== rzpOrderId || p.amount !== amountPaise || p.currency !== "INR") return false;
+    if (p.status === "captured") return true;
+    if (p.status !== "authorized") return false;
+    const cap = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/capture`, {
+      method: "POST",
+      headers: { Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: amountPaise, currency: "INR" }),
+    });
+    if (cap.ok) return true;
+    // Another request may have captured it a moment ago.
+    const again = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, { headers: { Authorization: auth } });
+    return again.ok && ((await again.json()) as { status?: string }).status === "captured";
+  } catch (err) {
+    console.error("Razorpay payment check failed", err);
+    return false;
+  }
+}
+
 async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string): Promise<FinalizeResult> {
-  const order = await env.DB.prepare("SELECT id, items, status FROM orders WHERE rzp_order_id = ?")
+  const order = await env.DB.prepare("SELECT id, items, status, amount FROM orders WHERE rzp_order_id = ?")
     .bind(rzpOrderId)
-    .first<{ id: string; items: string; status: string }>();
+    .first<{ id: string; items: string; status: string; amount: number }>();
   if (!order) return { result: "not_found" };
+  if (order.status !== "created") return { result: "already", orderId: order.id };
+  if (!(await confirmWithRazorpay(env, paymentId, rzpOrderId, order.amount)))
+    return { result: "unconfirmed", orderId: order.id };
 
   // Claim: only one caller can move the order from 'created' to 'paid'.
   const paidAt = new Date().toISOString();
@@ -699,6 +756,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       if (request.method === "POST" && url.pathname === "/repairs/track") {
         const q = await readTrackQuery(request);
         if (!q) return json({ error: "Enter valid call number and 10-digit mobile" }, 400, origin);
+        if (await idLocked(env, q.id)) return json({ error: LOCKED_MSG }, 429, origin);
         // Only what the customer needs to see. Not returned: name, phone, the problem
         // description (can hold device passwords) or staff notes such as cancellation reasons.
         const row = await env.DB.prepare(
@@ -708,7 +766,10 @@ async function route(request: Request, env: Env): Promise<Response> {
           .bind(q.id, q.phone)
           .first<{ id: string; device: string; status: string; priority: string; created: string; updated_at: string }>();
         // Same message whether the ID is wrong or the phone is wrong, so IDs can't be probed.
-        if (!row) return json({ error: "No matching repair call found" }, 404, origin);
+        if (!row) {
+          await recordIdFail(env, q.id);
+          return json({ error: "No matching repair call found" }, 404, origin);
+        }
         return json(
           {
             id: row.id,
@@ -813,7 +874,9 @@ async function route(request: Request, env: Env): Promise<Response> {
           `SELECT id, name, phone, device, priority, problem, status, created, updated_by, updated_at
            FROM repairs ORDER BY created DESC`
         ).all();
-        return json(results ?? [], 200, origin);
+        // Staff only need to recognise the customer; full numbers are for the admin.
+        const masked = (results ?? []).map((r: any) => ({ ...r, phone: maskPhone(r.phone) }));
+        return json(masked, 200, origin);
       }
 
       // ---------- ADMIN: list products ----------
@@ -946,7 +1009,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             amount,
             currency: "INR",
             receipt: orderId,
-            notes: { name: cust.c.name, phone: cust.c.phone },
+            notes: { order: orderId },
           }),
         });
         if (!rzpRes.ok) {
@@ -995,6 +1058,15 @@ async function route(request: Request, env: Env): Promise<Response> {
 
         const fin = await finalizePaidOrder(env, rzpOrderId, paymentId);
         if (fin.result === "not_found") return json({ error: "Order not found" }, 404, origin);
+        if (fin.result === "unconfirmed")
+          return json(
+            {
+              error: "We couldn't confirm this payment with Razorpay yet. If money left your account, it will be confirmed or refunded automatically.",
+              orderId: fin.orderId,
+            },
+            402,
+            origin
+          );
         if (fin.result === "stock_issue")
           return json(
             {
@@ -1038,6 +1110,10 @@ async function route(request: Request, env: Env): Promise<Response> {
           if (rzpOrderId && paymentId) {
             const fin = await finalizePaidOrder(env, rzpOrderId, paymentId);
             if (fin.result === "stock_issue") console.error("Webhook: stock issue for", fin.orderId);
+            if (fin.result === "unconfirmed") {
+              // Tell Razorpay to retry later rather than accepting an unverified payment.
+              return json({ error: "Payment not confirmed yet" }, 503, origin);
+            }
           }
         }
         // Always 200 for valid events, so Razorpay does not keep retrying.
@@ -1137,13 +1213,23 @@ async function route(request: Request, env: Env): Promise<Response> {
           return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
         if (!/^\d{12}$/.test(utr))
           return json({ error: "The UPI reference (UTR) is the 12-digit number in your UPI app's payment details" }, 400, origin);
+        if (await idLocked(env, id)) return json({ error: LOCKED_MSG }, 429, origin);
+        const used = await env.DB.prepare(
+          "SELECT id FROM orders WHERE payment_method = 'upi' AND payment_id = ? AND id != ? LIMIT 1"
+        )
+          .bind(utr, id)
+          .first<{ id: string }>();
+        if (used) return json({ error: "This UPI reference is already used for another order" }, 409, origin);
         const r = await env.DB.prepare(
           `UPDATE orders SET payment_id = ?
            WHERE id = ? AND customer_phone = ? AND payment_method = 'upi' AND status = 'awaiting_payment'`
         )
           .bind(utr, id, phone)
           .run();
-        if (r.meta.changes === 0) return json({ error: "No unpaid UPI order found for that ID and mobile" }, 404, origin);
+        if (r.meta.changes === 0) {
+          await recordIdFail(env, id);
+          return json({ error: "No unpaid UPI order found for that ID and mobile" }, 404, origin);
+        }
         return json({ success: true, message: "Thanks! We'll confirm your payment shortly." }, 200, origin);
       }
 
@@ -1152,6 +1238,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         const q = await readTrackQuery(request);
         if (!q) return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
         const { id, phone } = q;
+        if (await idLocked(env, id)) return json({ error: LOCKED_MSG }, 429, origin);
         const row = await env.DB.prepare(
           `SELECT id, items, subtotal, delivery_fee, amount, payment_method, delivery_type, city, status, created,
                   courier, consignment_no
@@ -1159,7 +1246,10 @@ async function route(request: Request, env: Env): Promise<Response> {
         )
           .bind(id, phone)
           .first<any>();
-        if (!row) return json({ error: "No matching order found" }, 404, origin);
+        if (!row) {
+          await recordIdFail(env, id);
+          return json({ error: "No matching order found" }, 404, origin);
+        }
         return json(
           {
             id: row.id,

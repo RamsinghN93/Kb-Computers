@@ -314,7 +314,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     box.textContent = "";
     try { box.appendChild(window.KBQR.svg(upi.link, 220)); }
     catch (e) { box.textContent = "QR code unavailable. Use the button or UPI ID below."; }
-    $("toPhone").value = phone;
+    $("toPhone").value = "";
     $("toId").value = orderId;
     openModal("upiModal");
   }
