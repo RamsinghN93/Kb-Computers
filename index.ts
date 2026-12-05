@@ -163,6 +163,10 @@ const PAGE_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+function isWebsitePath(path: string): boolean {
+  return path === "/" || /^\/[a-z0-9-]+(\.html|\.js|\.css)?$/.test(path);
+}
+
 function isStaffPage(path: string): boolean {
   return /^\/(admin|staff)/.test(path) && !path.startsWith("/admin/") && !path.startsWith("/staff/");
 }
@@ -491,7 +495,9 @@ export default {
       return withSecurityHeaders(json({ error: "Method not allowed" }, 405, origin));
 
     // Website pages and files. Anything that isn't a file falls through to the API below.
-    if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS) {
+    // Only page addresses and .html/.js/.css files are ever served, so the Worker code,
+    // wrangler.toml, schema.sql and notes stay private even if .assetsignore is missing.
+    if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS && isWebsitePath(path)) {
       const asset = await env.ASSETS.fetch(request);
       if (asset.status !== 404) return withPageHeaders(asset, path);
     }
@@ -999,7 +1005,8 @@ async function route(request: Request, env: Env): Promise<Response> {
         let event: any;
         try { event = JSON.parse(raw); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
 
-        if (event?.event === "payment.captured") {
+        // payment.captured and order.paid both carry the payment; finalizing is idempotent.
+        if (event?.event === "payment.captured" || event?.event === "order.paid") {
           const pay = event?.payload?.payment?.entity;
           const rzpOrderId = cleanText(pay?.order_id, 60);
           const paymentId = cleanText(pay?.id, 60);
