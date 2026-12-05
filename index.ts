@@ -17,6 +17,9 @@ export interface Env {
   RAZORPAY_WEBHOOK_SECRET: string;
   /** The website files (index.html, admin.html, *.js, *.css), from [assets] in wrangler.toml. */
   ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** Direct UPI payments: your UPI ID and the name customers see (wrangler.toml [vars]). */
+  UPI_ID?: string;
+  UPI_NAME?: string;
 }
 
 const ALLOWED_ORIGINS = [
@@ -115,6 +118,28 @@ const SECURITY_HEADERS: Record<string, string> = {
   // Blocks other sites from embedding responses via <img>/<script>; normal CORS fetches are unaffected.
   "Cross-Origin-Resource-Policy": "same-origin",
 };
+
+// ---------- Direct UPI payments ----------
+
+/** Returns the shop's UPI details if they are set and look valid. */
+function upiConfig(env: Env): { id: string; name: string } | null {
+  const id = (env.UPI_ID || "").trim();
+  if (!/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(id)) return null;
+  const name = cleanText(env.UPI_NAME || "KB Computers", 50) || "KB Computers";
+  return { id, name };
+}
+
+/** upi:// payment link with the amount filled in. Built on the server so the amount can't be changed. */
+function upiLink(upi: { id: string; name: string }, rupees: number, orderId: string): string {
+  const q = new URLSearchParams({
+    pa: upi.id,
+    pn: upi.name,
+    am: rupees.toFixed(2),
+    cu: "INR",
+    tn: `KB Computers order ${orderId}`,
+  });
+  return "upi://pay?" + q.toString().replace(/\+/g, "%20");
+}
 
 // ---------- Website pages (served from [assets]) ----------
 
@@ -227,7 +252,7 @@ const RULE_VERIFY: LimitRule = { bucket: "verify", limit: 20, windowSec: 600 };
 const RULE_AUTH_FAIL: LimitRule = { bucket: "authfail", limit: 10, windowSec: 900 }; // 10 wrong passwords / 15 min
 
 function limitRuleFor(method: string, path: string): LimitRule | null {
-  if (path === "/repairs/track" || path === "/orders/track") return RULE_TRACK;
+  if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref") return RULE_TRACK;
   if (method === "POST" && ["/repairs", "/orders", "/payments/order", "/stock/reserve"].includes(path))
     return RULE_CREATE;
   if (method === "POST" && path === "/payments/verify") return RULE_VERIFY;
@@ -325,10 +350,10 @@ async function readTrackQuery(request: Request): Promise<{ id: string; phone: st
 const DELIVERY_FEE = 100;            // rupees, home delivery below the free threshold
 const FREE_DELIVERY_ABOVE = 5000;    // rupees
 const SERVICE_CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
-const PAYMENT_METHODS = ["online", "cash"];
-const ADMIN_ORDER_STATUSES = ["ready", "packed", "shipped", "delivered", "cancelled"];
+const PAYMENT_METHODS = ["online", "cash", "upi"];
+const ADMIN_ORDER_STATUSES = ["paid", "ready", "packed", "shipped", "delivered", "cancelled"];
 // Orders in these states have already had their stock deducted, so cancelling puts it back.
-const CANCELLABLE_ORDER_STATUSES = ["placed", "paid", "ready", "packed"];
+const CANCELLABLE_ORDER_STATUSES = ["awaiting_payment", "placed", "paid", "ready", "packed"];
 
 async function hmacSha256Hex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
@@ -414,7 +439,7 @@ function deliveryFee(type: "pickup" | "delivery", subtotal: number): number {
   return subtotal >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
 }
 
-function parsePaymentMethod(body: any): "online" | "cash" | null {
+function parsePaymentMethod(body: any): "online" | "cash" | "upi" | null {
   const m = body?.paymentMethod;
   return PAYMENT_METHODS.includes(m) ? m : null;
 }
@@ -1028,8 +1053,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         if (!cust.ok) return json({ error: cust.error }, 400, origin);
         const del = parseDelivery(body);
         if (!del.ok) return json({ error: del.error }, 400, origin);
-        if (parsePaymentMethod(body) !== "cash")
+        const method = parsePaymentMethod(body);
+        if (method !== "cash" && method !== "upi")
           return json({ error: "Use online payment for this option" }, 400, origin);
+        const upi = upiConfig(env);
+        if (method === "upi" && !upi) return json({ error: "UPI payment is not available right now" }, 503, origin);
 
         const built = await buildLines(env, body?.items);
         if (!built.ok) return json(built.body, built.status, origin);
@@ -1049,11 +1077,12 @@ async function route(request: Request, env: Env): Promise<Response> {
               `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
                  payment_method, delivery_type, address, city, pin,
                  customer_name, customer_phone, customer_email, status, created)
-               VALUES (?, '', ?, ?, ?, ?, 'INR', 'cash', ?, ?, ?, ?, ?, ?, ?, 'placed', ?)`
+               VALUES (?, '', ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             ).bind(
-              orderId, JSON.stringify(built.lines), built.subtotal, fee, total * 100,
+              orderId, JSON.stringify(built.lines), built.subtotal, fee, total * 100, method,
               del.d.type, del.d.address, del.d.city, del.d.pin,
-              cust.c.name, cust.c.phone, cust.c.email, now
+              cust.c.name, cust.c.phone, cust.c.email,
+              method === "upi" ? "awaiting_payment" : "placed", now
             ),
           ]);
         } catch (err) {
@@ -1061,6 +1090,18 @@ async function route(request: Request, env: Env): Promise<Response> {
           return json({ error: "Some items just sold out. Please update your order." }, 409, origin);
         }
 
+        if (method === "upi" && upi) {
+          return json(
+            {
+              orderId,
+              total,
+              upi: { link: upiLink(upi, total, orderId), id: upi.id, name: upi.name },
+              message: "Order reserved. Pay by UPI to confirm it.",
+            },
+            201,
+            origin
+          );
+        }
         return json(
           {
             orderId,
@@ -1073,6 +1114,37 @@ async function route(request: Request, env: Env): Promise<Response> {
           201,
           origin
         );
+      }
+
+      // ---------- PUBLIC: which payment options are switched on ----------
+      if (request.method === "GET" && url.pathname === "/payments/config") {
+        const upi = upiConfig(env);
+        return json(
+          { online: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET), upi: !!upi, upiName: upi?.name || "" },
+          200,
+          origin
+        );
+      }
+
+      // ---------- PUBLIC: customer sends their UPI reference number (UTR) ----------
+      if (request.method === "POST" && url.pathname === "/orders/upi-ref") {
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const id = cleanText(body?.id, MAX_ID).toUpperCase();
+        const phone = cleanPhone(body?.phone);
+        const utr = String(body?.utr ?? "").replace(/\s/g, "");
+        if (!/^[A-Z0-9-]{4,32}$/.test(id) || !validIndianMobile(phone))
+          return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
+        if (!/^\d{12}$/.test(utr))
+          return json({ error: "The UPI reference (UTR) is the 12-digit number in your UPI app's payment details" }, 400, origin);
+        const r = await env.DB.prepare(
+          `UPDATE orders SET payment_id = ?
+           WHERE id = ? AND customer_phone = ? AND payment_method = 'upi' AND status = 'awaiting_payment'`
+        )
+          .bind(utr, id, phone)
+          .run();
+        if (r.meta.changes === 0) return json({ error: "No unpaid UPI order found for that ID and mobile" }, 404, origin);
+        return json({ success: true, message: "Thanks! We'll confirm your payment shortly." }, 200, origin);
       }
 
       // ---------- PUBLIC: track an order (order ID + mobile) ----------
@@ -1102,6 +1174,9 @@ async function route(request: Request, env: Env): Promise<Response> {
             created: row.created,
             courier: row.courier || "",
             consignmentNo: row.consignment_no || "",
+            ...(row.status === "awaiting_payment" && row.payment_method === "upi" && upiConfig(env)
+              ? { upi: { link: upiLink(upiConfig(env)!, Math.round(row.amount / 100), row.id), id: upiConfig(env)!.id, name: upiConfig(env)!.name } }
+              : {}),
           },
           200,
           origin
@@ -1134,6 +1209,19 @@ async function route(request: Request, env: Env): Promise<Response> {
         if (status === "shipped" && (!courier || consignmentNo.length < 3))
           return json({ error: "Courier name and consignment number are required" }, 400, origin);
 
+        if (status === "paid") {
+          // Admin confirms a direct UPI payment after checking the bank app.
+          const r = await env.DB.prepare(
+            `UPDATE orders SET status = 'paid', paid_at = ?
+             WHERE id = ? AND payment_method = 'upi' AND status = 'awaiting_payment'`
+          )
+            .bind(new Date().toISOString(), id)
+            .run();
+          if (r.meta.changes === 0)
+            return json({ error: "Only UPI orders awaiting payment can be marked paid" }, 409, origin);
+          return json({ success: true, id, status }, 200, origin);
+        }
+
         if (status === "cancelled") {
           // Claim the cancel first so stock can only ever be returned once.
           const order = await env.DB.prepare("SELECT items FROM orders WHERE id = ?")
@@ -1145,7 +1233,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             .bind(id, ...CANCELLABLE_ORDER_STATUSES)
             .run();
           if (!order || claim.meta.changes === 0)
-            return json({ error: "Only placed, paid, ready or packed orders can be cancelled" }, 409, origin);
+            return json({ error: "Only unpaid, placed, paid, ready or packed orders can be cancelled" }, 409, origin);
           const lines: { id: string; qty: number }[] = JSON.parse(order.items);
           if (lines.length) {
             await env.DB.batch(

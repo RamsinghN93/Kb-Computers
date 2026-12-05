@@ -248,6 +248,7 @@
     <legend>How do you want to pay?</legend>
     <div class="opts">
       <label class="opt"><input type="radio" name="pay" value="online" checked><b>Pay online</b><span>UPI · cards · netbanking · wallets</span></label>
+      <label class="opt hidden" id="upiOpt"><input type="radio" name="pay" value="upi"><b>Pay by UPI</b><span>GPay · PhonePe · Paytm · any UPI app</span></label>
       <label class="opt"><input type="radio" name="pay" value="cash"><b id="cashLabel">Pay at shop</b><span id="cashNote">Pay when you collect</span></label>
     </div>
   </fieldset>
@@ -273,8 +274,30 @@
   <button class="btn btn-primary btn-block" id="okClose">Done</button>
 </div>
 
+<div class="modal" id="upiModal" role="dialog" aria-modal="true" aria-labelledby="upiTitle">
+  <h3 id="upiTitle">Pay <span id="upiAmount"></span> by UPI</h3>
+  <p class="muted upi-lead">Order <b id="upiOrderId"></b> is reserved for you. Scan the QR with any UPI app, or tap the button if you're on your phone.</p>
+  <div class="upi-qr" id="upiQr"></div>
+  <a class="btn btn-primary btn-block" id="upiOpen" href="#">Open UPI app</a>
+  <div class="upi-payee">
+    <span>Paying <b id="upiName"></b><br><span class="upi-id" id="upiId"></span></span>
+    <button class="btn btn-outline btn-sm" id="upiCopy" type="button">Copy UPI ID</button>
+  </div>
+  <div class="field">
+    <label for="upiUtr">After paying, enter the 12-digit UPI reference (UTR)</label>
+    <div class="upi-utr">
+      <input id="upiUtr" inputmode="numeric" maxlength="16" placeholder="e.g. 412345678901" autocomplete="off">
+      <button class="btn btn-outline" id="upiUtrSend" type="button">Send</button>
+    </div>
+    <p class="upi-msg" id="upiMsg" role="status"></p>
+  </div>
+  <p class="muted upi-note">We check UPI payments by hand, usually within a few hours, then confirm your order. Unpaid orders may be cancelled. Track your order any time with its ID.</p>
+  <button class="btn btn-outline btn-block" id="upiDone" type="button">Done</button>
+</div>
+
 <div class="toast" id="toast"></div>
 
+<script src="qr.js"></script>
 <script src="index.js"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 </body>

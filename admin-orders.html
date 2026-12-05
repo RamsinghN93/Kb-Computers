@@ -33,7 +33,7 @@
   <section class="u21" id="ordersBox">
     <div class="stats">
       <div class="stat"><b id="sTotal">0</b><span>Orders (latest 200)</span></div>
-      <div class="stat"><b id="sPaid">0</b><span>Paid online</span></div>
+      <div class="stat"><b id="sPaid">0</b><span>Paid online / UPI</span></div>
       <div class="stat"><b id="sCash">0</b><span>Cash orders</span></div>
       <div class="stat"><b id="sOpen">0</b><span>Open (not delivered)</span></div>
       <div class="stat"><b id="sRevenue">₹0</b><span>Value of paid orders</span></div>
@@ -42,6 +42,7 @@
       <select id="fStatus">
         <option value="">All statuses</option>
         <option value="created">Payment pending</option>
+        <option value="awaiting_payment">Awaiting UPI payment</option>
         <option value="paid">Paid</option>
         <option value="paid_stock_issue">Paid · stock issue</option>
         <option value="placed">Placed (cash)</option>
@@ -49,6 +50,7 @@
         <option value="shipped">Shipped</option>
         <option value="ready">Ready</option>
         <option value="delivered">Delivered</option>
+        <option value="cancelled">Cancelled</option>
       </select>
       <select id="fType">
         <option value="">Pickup & delivery</option>

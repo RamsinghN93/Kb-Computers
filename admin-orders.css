@@ -24,7 +24,7 @@ th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: l
 th { background: #f8fafc; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); position: sticky; top: 0; }
 td small { color: var(--muted); }
 .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
-.s-created { background: var(--amber-soft); color: var(--amber); }
+.s-created, .s-awaiting_payment { background: var(--amber-soft); color: var(--amber); }
 .s-paid, .s-placed { background: var(--blue-soft); color: var(--brand); }
 .s-ready { background: var(--amber-soft); color: var(--amber); }
 .s-packed { background: var(--blue-soft); color: var(--brand); }

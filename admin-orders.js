@@ -9,7 +9,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   const $ = id => document.getElementById(id);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const rupees = paise => "₹" + Math.round(Number(paise || 0) / 100).toLocaleString("en-IN");
-  const LABEL = { created: "Payment pending", paid: "Paid", paid_stock_issue: "Paid · stock issue", placed: "Placed (cash)", packed: "Packed", shipped: "Shipped", ready: "Ready", delivered: "Delivered", cancelled: "Cancelled" };
+  const LABEL = { created: "Payment pending", awaiting_payment: "Awaiting UPI payment", paid: "Paid", paid_stock_issue: "Paid · stock issue", placed: "Placed (cash)", packed: "Packed", shipped: "Shipped", ready: "Ready", delivered: "Delivered", cancelled: "Cancelled" };
 
   async function api(path, options = {}) {
     const res = await fetch(API_BASE + path, {
@@ -61,9 +61,9 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   function renderStats() {
     const paid = orders.filter(o => o.status === "paid" || o.status === "paid_stock_issue");
     $("sTotal").textContent = orders.length;
-    $("sPaid").textContent = orders.filter(o => o.payment_method === "online" && o.status !== "created").length;
+    $("sPaid").textContent = orders.filter(o => (o.payment_method === "online" && o.status !== "created") || (o.payment_method === "upi" && !["awaiting_payment", "cancelled"].includes(o.status))).length;
     $("sCash").textContent = orders.filter(o => o.payment_method === "cash").length;
-    $("sOpen").textContent = orders.filter(o => o.status !== "delivered" && o.status !== "created").length;
+    $("sOpen").textContent = orders.filter(o => !["delivered", "created", "cancelled"].includes(o.status)).length;
     $("sRevenue").textContent = rupees(paid.reduce((s, o) => s + Number(o.amount || 0), 0));
   }
 
@@ -83,14 +83,16 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   function actionsFor(o) {
     const open = ["placed", "paid", "ready", "packed", "shipped"].includes(o.status);
     const canPack = o.status === "placed" || o.status === "paid" || o.status === "ready";
+    const awaitingUpi = o.payment_method === "upi" && o.status === "awaiting_payment";
     const canShip = o.status === "placed" || o.status === "paid" || o.status === "ready" || o.status === "packed";
     return `
       <div class="actions">
+        ${awaitingUpi ? `<button class="btn btn-primary btn-sm" data-upipaid="${esc(o.id)}">Mark UPI paid</button>` : ""}
         <button class="btn btn-outline btn-sm" data-ready="${esc(o.id)}" ${canPack ? "" : "disabled"}>Mark ready</button>
         <button class="btn btn-outline btn-sm" data-pack="${esc(o.id)}" ${canPack ? "" : "disabled"}>Mark packed</button>
         <button class="btn btn-outline btn-sm" data-ship="${esc(o.id)}" ${canShip ? "" : "disabled"}>Add courier &amp; ship</button>
         <button class="btn btn-outline btn-sm" data-deliver="${esc(o.id)}" ${open ? "" : "disabled"}>Mark delivered</button>
-        <button class="btn btn-outline btn-sm" data-cancel="${esc(o.id)}" ${canPack ? "" : "disabled"}>Cancel &amp; restock</button>
+        <button class="btn btn-outline btn-sm" data-cancel="${esc(o.id)}" ${canPack || awaitingUpi ? "" : "disabled"}>Cancel &amp; restock</button>
       </div>`;
   }
 
@@ -103,7 +105,9 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         : "Pickup at shop";
       const pay = o.payment_method === "online"
         ? `Online<br><small>${esc(o.payment_id || "–")}</small>`
-        : "Cash";
+        : o.payment_method === "upi"
+          ? `UPI<br><small>${o.payment_id ? "UTR " + esc(o.payment_id) : "No UTR yet"}</small>`
+          : "Cash";
       return `
         <tr>
           <td><b>${esc(o.id)}</b></td>
@@ -130,7 +134,12 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
 
   document.addEventListener("click", e => {
     const t = e.target;
-    if (t.dataset.ready) setStatus(t.dataset.ready, "ready");
+    if (t.dataset.upipaid) {
+      const o = orders.find(x => x.id === t.dataset.upipaid);
+      const utr = o && o.payment_id ? "\nCustomer's UTR: " + o.payment_id : "\nThe customer hasn't sent a UTR.";
+      if (confirm("Mark order " + t.dataset.upipaid + " as paid?" + utr + "\n\nOnly do this after you see " + rupees(o ? o.amount : 0) + " in your bank / UPI app.")) setStatus(t.dataset.upipaid, "paid");
+    }
+    else if (t.dataset.ready) setStatus(t.dataset.ready, "ready");
     else if (t.dataset.pack) setStatus(t.dataset.pack, "packed");
     else if (t.dataset.deliver) setStatus(t.dataset.deliver, "delivered");
     else if (t.dataset.cancel) {

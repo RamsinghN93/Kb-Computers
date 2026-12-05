@@ -13,6 +13,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   const CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
   const STATUS_TEXT = {
     created: "Payment pending",
+    awaiting_payment: "Awaiting UPI payment",
     paid: "Paid · being prepared",
     paid_stock_issue: "Paid · our team will contact you",
     placed: "Order placed",
@@ -23,7 +24,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     cancelled: "Cancelled",
   };
   const STEP_LABELS = ["Order placed", "Packed", "Shipped / Ready", "Delivered"];
-  const STEP_INDEX = { created: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3, cancelled: -1 };
+  const STEP_INDEX = { created: -1, awaiting_payment: -1, paid: 0, paid_stock_issue: 0, placed: 0, packed: 1, shipped: 2, ready: 2, delivered: 3, cancelled: -1 };
 
   // ===== Helpers =====
   const $ = id => document.getElementById(id);
@@ -251,7 +252,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       items: cart.map(l => ({ id: l.id, qty: l.qty })),
       customer: { name, phone, email },
       delivery,
-      paymentMethod: selectedPayment() === "online" ? "online" : "cash",
+      paymentMethod: ["online", "upi"].includes(selectedPayment()) ? selectedPayment() : "cash",
     };
   }
 
@@ -284,7 +285,88 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       await loadProducts();
       return;
     }
+    if (payload.paymentMethod === "upi" && data.upi) {
+      clearCart();
+      closeModal("checkoutModal");
+      loadProducts();
+      showUpiPayment({ orderId: data.orderId, phone: payload.customer.phone, total: data.total, upi: data.upi });
+      return;
+    }
     finishOrder(data.orderId, data.message || "Your order is placed.");
+  }
+
+  // ===== Pay by UPI =====
+  let upiCurrent = null; // { orderId, phone }
+
+  function showUpiPayment({ orderId, phone, total, upi }) {
+    // Only ever open a upi:// payment link that came from our own server.
+    if (!/^upi:\/\/pay\?/.test(upi.link)) return;
+    upiCurrent = { orderId, phone };
+    $("upiAmount").textContent = money(total);
+    $("upiOrderId").textContent = orderId;
+    $("upiName").textContent = upi.name;
+    $("upiId").textContent = upi.id;
+    $("upiOpen").href = upi.link;
+    $("upiUtr").value = "";
+    $("upiMsg").textContent = "";
+    $("upiMsg").className = "upi-msg";
+    const box = $("upiQr");
+    box.textContent = "";
+    try { box.appendChild(window.KBQR.svg(upi.link, 220)); }
+    catch (e) { box.textContent = "QR code unavailable. Use the button or UPI ID below."; }
+    $("toPhone").value = phone;
+    $("toId").value = orderId;
+    openModal("upiModal");
+  }
+
+  async function sendUtr() {
+    if (!upiCurrent) return;
+    const utr = String($("upiUtr").value).replace(/\s/g, "");
+    const msg = $("upiMsg");
+    if (!/^\d{12}$/.test(utr)) {
+      msg.className = "upi-msg err";
+      msg.textContent = "The UTR is the 12-digit number shown in your UPI app's payment details.";
+      return;
+    }
+    const btn = $("upiUtrSend");
+    btn.disabled = true;
+    try {
+      const res = await fetch(API_BASE + "/orders/upi-ref", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: upiCurrent.orderId, phone: upiCurrent.phone, utr }),
+      });
+      const data = await res.json().catch(() => ({}));
+      msg.className = "upi-msg " + (res.ok ? "ok" : "err");
+      msg.textContent = res.ok ? (data.message || "Thanks! We'll confirm your payment shortly.") : (data.error || "Could not save the reference. Please try again.");
+    } catch (e) {
+      msg.className = "upi-msg err";
+      msg.textContent = "Network error. Please try again.";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function copyUpiId() {
+    const id = $("upiId").textContent;
+    try { await navigator.clipboard.writeText(id); toast("UPI ID copied"); }
+    catch (e) { toast("UPI ID: " + id); }
+  }
+
+  // Show only the payment options that are switched on.
+  async function loadPaymentOptions() {
+    try {
+      const res = await fetch(API_BASE + "/payments/config");
+      if (!res.ok) return;
+      const cfg = await res.json();
+      const onlineOpt = document.querySelector('input[name="pay"][value="online"]');
+      $("upiOpt").classList.toggle("hidden", !cfg.upi);
+      if (!cfg.online && onlineOpt) {
+        onlineOpt.closest(".opt").classList.add("hidden");
+        const fallback = document.querySelector(`input[name="pay"][value="${cfg.upi ? "upi" : "cash"}"]`);
+        if (onlineOpt.checked && fallback) fallback.checked = true;
+      }
+    } catch (e) { /* keep the defaults */ }
   }
 
   let razorpayReady = null;
@@ -431,7 +513,12 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         ${items}
         <div class="sum"><span>Delivery</span><span>${data.deliveryFee ? money(data.deliveryFee) : "Free"}</span></div>
         <div class="sum u31"><span>Total</span><span>${money(data.total)}</span></div>
-        <div class="muted u32">Paid ${data.paymentMethod === "online" ? "online" : "in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>`;
+        <div class="muted u32">${data.paymentMethod === "upi" ? (data.status === "awaiting_payment" ? "Paying by UPI" : "Paid by UPI") : data.paymentMethod === "online" ? "Paid online" : "Paid in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
+        ${data.upi ? `<button class="btn btn-primary btn-block track-pay" id="trackPayUpi" type="button">Pay ${money(data.total)} by UPI</button>` : ""}`;
+      if (data.upi) {
+        $("trackPayUpi").addEventListener("click", () =>
+          showUpiPayment({ orderId: data.id, phone, total: data.total, upi: data.upi }));
+      }
     } catch (err) {
       out.innerHTML = '<span class="u28">Network error. Please try again.</span>';
     }
@@ -525,10 +612,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("searchBox").addEventListener("input", resetPaging);
   $("openCart").addEventListener("click", openDrawer);
   $("closeCart").addEventListener("click", closeDrawer);
-  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); });
+  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); });
   $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
   $("coPlace").addEventListener("click", placeOrder);
   $("okClose").addEventListener("click", () => closeModal("successModal"));
+  $("upiUtrSend").addEventListener("click", sendUtr);
+  $("upiCopy").addEventListener("click", copyUpiId);
+  $("upiDone").addEventListener("click", () => closeModal("upiModal"));
+  loadPaymentOptions();
   $("repairForm").addEventListener("submit", createRepair);
   $("trackForm").addEventListener("submit", trackRepair);
   $("trackOrderForm").addEventListener("submit", trackOrder);
