@@ -40,7 +40,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.remove("on"), 2200);
   }
-  const ICONS = ["💻", "🖥️", "🖨️", "💾", "🧠", "⚙️", "🎮", "📡", "🔋", "🖵", "⌨️", "🖱️"];
+  const ICONS = ["💻", "🖥️", "🖨️", "💾", "🧠", "⚙️", "🎮", "📡", "🔋", "🔌", "⌨️", "🖱️"];
   const iconFor = p => (p.icon && /\p{Extended_Pictographic}/u.test(p.icon)) ? p.icon : ICONS[Math.abs(hash(p.id)) % ICONS.length];
   function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; }
 
