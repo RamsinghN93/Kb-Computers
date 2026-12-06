@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>KB Computers · Shop manager</title>
+<link rel="stylesheet" href="manage.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo">KB</span> Shop manager <span class="chip hidden" id="roleChip"></span></div>
+  <div class="bar-right">
+    <a class="link" href="/" target="_blank" rel="noopener">View shop ↗</a>
+    <button class="btn btn-outline hidden" id="logoutBtn" type="button">Log out</button>
+  </div>
+</header>
+<nav class="tabs hidden" id="tabs" role="tablist" aria-label="Sections"></nav>
+
+<main>
+  <section class="login hidden" id="loginBox">
+    <h1>Log in</h1>
+    <p class="muted">Use the admin password for everything, or the staff password for repairs and photos.</p>
+    <form id="loginForm" autocomplete="on">
+      <input type="text" name="username" value="kb-shop" autocomplete="username" class="hidden" aria-hidden="true" tabindex="-1">
+      <label for="pw">Password</label>
+      <input type="password" id="pw" name="password" autocomplete="current-password" required>
+      <button class="btn btn-primary" id="loginBtn" type="submit">Log in</button>
+    </form>
+    <p class="msg" id="loginMsg" role="alert"></p>
+    <p class="muted small">You stay logged in for 12 hours on this device, or until you tap Log out.</p>
+  </section>
+  <p class="loading" id="loading">Loading…</p>
+  <iframe class="screen hidden" id="screen" title="Shop manager"></iframe>
+</main>
+
+<script src="manage.js"></script>
+</body>
+</html>

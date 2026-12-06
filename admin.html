@@ -8,6 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://kb-computers-api.nramsingh93.workers.dev; font-src 'self'; connect-src https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Admin</title>
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="invoice.css">
   <link rel="stylesheet" href="utilities.css">
 </head>
 <body>
@@ -27,8 +28,6 @@
     <div id="dashboard" class="hidden">
       <div class="row u12">
         <h1 class="u13">KB Admin</h1>
-        <a class="btn-link" href="admin-orders.html" target="_blank" rel="noopener">Orders</a>
-        <a class="btn-link" href="admin-billing.html" target="_blank" rel="noopener">Billing</a>
         <button class="secondary small" id="logoutBtn">Logout</button>
       </div>
 
@@ -105,13 +104,18 @@
       <!-- REPAIRS -->
       <div class="card">
         <h2>Repair Calls</h2>
+        <p class="small jobcard-bar">Job card paper: <select id="jobPaper" aria-label="Job card paper"><option value="a4">A4 (customer + shop copy)</option><option value="t80">Thermal 80 mm</option></select></p>
         <div id="repairMsg" class="msg hidden"></div>
         <div id="repairTable"></div>
       </div>
     </div>
   </div>
 
+  <script src="screen-guard.js"></script>
+  <script src="qr.js"></script>
+  <script src="jobcard.js"></script>
   <script src="photo.js"></script>
   <script src="admin.js"></script>
+  <div id="printArea" class="screen-hidden"></div>
 </body>
 </html>

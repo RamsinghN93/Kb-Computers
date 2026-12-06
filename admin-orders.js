@@ -1,8 +1,7 @@
-// Refuse to run inside another site's frame (clickjacking protection).
-if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
+// Runs only as a tab inside /manage (see screen-guard.js); login is the shared session.
+if (!window.KBScreen) throw new Error("Open this screen from /manage");
 (function () {
   const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
-  let adminPassword = ""; // kept in memory only
   let orders = [];
   let timer = null;
 
@@ -14,9 +13,11 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   async function api(path, options = {}) {
     const res = await fetch(API_BASE + path, {
       ...options,
-      headers: { "Content-Type": "application/json", "X-Admin-Password": adminPassword, ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      credentials: "same-origin",
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401) window.KBScreen.loggedOut();
     if (!res.ok) {
       const err = new Error(data.error || "Request failed");
       err.status = res.status;
@@ -25,31 +26,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     return data;
   }
 
-  async function signIn() {
-    adminPassword = $("adminPass").value;
-    $("loginMsg").textContent = "";
-    if (!adminPassword) { $("loginMsg").textContent = "Enter the admin password."; return; }
-    try {
-      await loadOrders();
-      $("loginBox").style.display = "none";
-      $("ordersBox").style.display = "block";
-      $("topBar").style.display = "flex";
-      $("adminPass").value = "";
-      timer = setInterval(loadOrders, 60000);
-    } catch (e) {
-      adminPassword = "";
-      $("loginMsg").textContent = e.status === 401 ? "Wrong password." : "Could not load orders: " + e.message;
-    }
-  }
-
-  function signOut() {
-    adminPassword = "";
-    clearInterval(timer);
-    orders = [];
-    $("ordersBox").style.display = "none";
-    $("topBar").style.display = "none";
-    $("loginBox").style.display = "block";
-    $("rows").innerHTML = '<tr><td colspan="8" class="empty">Loading…</td></tr>';
+  // Logged in through /manage: load straight away and refresh every minute.
+  async function start() {
+    $("loginBox").remove();
+    $("logoutBtn").remove();
+    $("ordersBox").style.display = "block";
+    $("topBar").style.display = "flex";
+    try { await loadOrders(); } catch (e) { $("actionMsg").textContent = "Could not load orders: " + e.message; }
+    timer = setInterval(() => loadOrders().catch(() => {}), 60000);
   }
 
   async function loadOrders() {
@@ -92,7 +76,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <button class="btn btn-outline btn-sm" data-pack="${esc(o.id)}" ${canPack ? "" : "disabled"}>Mark packed</button>
         <button class="btn btn-outline btn-sm" data-ship="${esc(o.id)}" ${canShip ? "" : "disabled"}>Add courier &amp; ship</button>
         <button class="btn btn-outline btn-sm" data-deliver="${esc(o.id)}" ${open ? "" : "disabled"}>Mark delivered</button>
-        ${["placed", "paid", "ready", "packed", "shipped", "delivered"].includes(o.status) ? `<a class="btn btn-outline btn-sm" href="admin-billing.html?order=${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Invoice</a>` : ""}
+        ${["placed", "paid", "ready", "packed", "shipped", "delivered"].includes(o.status) ? `<a class="btn btn-outline btn-sm" href="/manage?tab=billing&amp;order=${encodeURIComponent(o.id)}" target="_top">Invoice</a>` : ""}
         <button class="btn btn-outline btn-sm" data-cancel="${esc(o.id)}" ${canPack || awaitingUpi ? "" : "disabled"}>Cancel &amp; restock</button>
       </div>`;
   }
@@ -156,9 +140,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       setStatus(t.dataset.ship, "shipped", { courier, consignmentNo });
     }
   });
-  $("loginBtn").addEventListener("click", signIn);
-  $("adminPass").addEventListener("keydown", e => { if (e.key === "Enter") signIn(); });
   $("refreshBtn").addEventListener("click", () => loadOrders().catch(e => { $("actionMsg").textContent = e.message; }));
-  $("logoutBtn").addEventListener("click", signOut);
+  start();
   ["fStatus", "fType", "fSearch"].forEach(id => $(id).addEventListener("input", renderRows));
 })();

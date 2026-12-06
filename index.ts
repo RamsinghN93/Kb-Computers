@@ -1,4 +1,4 @@
-import { handleBilling } from "./billing";
+import { handleBilling, publicShopInfo, customerInvoice } from "./billing";
 ﻿/**
  * KB Computers – Cloudflare Worker + D1
  * Hardened: secrets via env, input sanitization, CORS lockdown,
@@ -21,6 +21,8 @@ export interface Env {
   /** Direct UPI payments: your UPI ID and the name customers see (wrangler.toml [vars]). */
   UPI_ID?: string;
   UPI_NAME?: string;
+  /** Optional extra secret for signing login sessions. */
+  SESSION_SECRET?: string;
 }
 
 const ALLOWED_ORIGINS = [
@@ -48,7 +50,7 @@ function corsHeaders(origin: string | null): HeadersInit {
     "Access-Control-Allow-Origin": allow,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, X-Admin-Password, X-Staff-Password",
+      "Content-Type",
     "Access-Control-Max-Age": "86400",
     "X-Content-Type-Options": "nosniff",
   };
@@ -228,7 +230,7 @@ const PAGE_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy":
-    'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), magnetometer=(), gyroscope=(), accelerometer=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")',
+    'camera=(), microphone=(), geolocation=(), usb=(), serial=(), magnetometer=(), gyroscope=(), accelerometer=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")',
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
@@ -238,7 +240,12 @@ function isWebsitePath(path: string): boolean {
 }
 
 function isStaffPage(path: string): boolean {
-  return /^\/(admin|staff)/.test(path) && !path.startsWith("/admin/") && !path.startsWith("/staff/");
+  return /^\/(admin|staff|manage)/.test(path) && !path.startsWith("/admin/") && !path.startsWith("/staff/");
+}
+
+/** Admin/staff screens shown as tabs inside /manage may be framed by this site only. */
+function isFramedScreen(path: string): boolean {
+  return /^\/(admin|admin-orders|admin-billing|staff)(\.html)?$/.test(path);
 }
 
 /** Adds the security headers to a website file served from [assets]. */
@@ -246,7 +253,13 @@ function withPageHeaders(res: Response, path: string): Response {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(PAGE_HEADERS)) out.headers.set(k, v);
   out.headers.delete("Access-Control-Allow-Origin");
-  out.headers.set("Content-Security-Policy", isStaffPage(path) ? STAFF_CSP : SHOP_CSP);
+  let csp = isStaffPage(path) ? STAFF_CSP : SHOP_CSP;
+  if (/^\/manage(\.html)?$/.test(path)) csp = csp.replace("frame-src 'none'", "frame-src 'self'");
+  if (isFramedScreen(path)) {
+    csp = csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+    out.headers.set("X-Frame-Options", "SAMEORIGIN");
+  }
+  out.headers.set("Content-Security-Policy", csp);
   if (isStaffPage(path)) {
     out.headers.set("Cache-Control", "no-store");
     out.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -303,7 +316,7 @@ const RULE_ID_FAIL: LimitRule = { bucket: "idfail", limit: 5, windowSec: 3600 };
 const RULE_AUTH_FAIL: LimitRule = { bucket: "authfail", limit: 10, windowSec: 900 }; // 10 wrong passwords / 15 min
 
 function limitRuleFor(method: string, path: string): LimitRule | null {
-  if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref") return RULE_TRACK;
+  if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref" || path === "/invoices/mine") return RULE_TRACK;
   if (method === "POST" && ["/repairs", "/orders", "/payments/order", "/stock/reserve"].includes(path))
     return RULE_CREATE;
   if (method === "POST" && path === "/payments/verify") return RULE_VERIFY;
@@ -312,7 +325,7 @@ function limitRuleFor(method: string, path: string): LimitRule | null {
 }
 
 function isProtectedPath(path: string): boolean {
-  return path.startsWith("/admin/") || path.startsWith("/staff/");
+  return path === "/auth/login";
 }
 
 /**
@@ -372,18 +385,82 @@ function tooManyRequests(rule: LimitRule, now: number, origin: string | null): R
   return res;
 }
 
-function isAdmin(request: Request, env: Env): boolean {
-  const provided = request.headers.get("X-Admin-Password") || "";
-  const expected = env.ADMIN_PASSWORD || "";
-  if (!expected) return false;
-  return timingSafeEqual(provided, expected);
+// ---------- Login sessions ----------
+// After login the browser holds a signed cookie (role + expiry). It is HttpOnly (scripts
+// can't read it), Secure, SameSite=Strict, and only accepted for changes when the request
+// comes from this site. Changing ADMIN_PASSWORD or STAFF_PASSWORD signs everyone out.
+
+type Role = "admin" | "staff";
+type Session = { role: Role; exp: number };
+const SESSION_COOKIE = "__Host-kb_session";
+const SESSION_TTL_SEC = 12 * 3600;
+const OWN_ORIGIN = "https://kb-computers-api.nramsingh93.workers.dev";
+const sessions = new WeakMap<Request, Session>();
+
+const b64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function b64urlDecode(s: string): ArrayBuffer | null {
+  try {
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  } catch { return null; }
 }
 
-function isStaff(request: Request, env: Env): boolean {
-  const provided = request.headers.get("X-Staff-Password") || "";
-  const expected = env.STAFF_PASSWORD || "";
-  if (!expected) return false;
-  return timingSafeEqual(provided, expected);
+async function sessionKey(env: Env): Promise<CryptoKey> {
+  const material = new TextEncoder().encode(
+    `kb-session-v1|${env.SESSION_SECRET || ""}|${env.ADMIN_PASSWORD || ""}|${env.STAFF_PASSWORD || ""}`
+  );
+  const digest = await crypto.subtle.digest("SHA-256", material);
+  return crypto.subtle.importKey("raw", digest, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+async function createSessionToken(env: Env, role: Role): Promise<{ token: string; exp: number }> {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const body = `v1.${role}.${exp}.${nonce}`;
+  const sig = await crypto.subtle.sign("HMAC", await sessionKey(env), new TextEncoder().encode(body));
+  return { token: `${body}.${b64url(sig)}`, exp };
+}
+
+async function readSession(request: Request, env: Env): Promise<Session | null> {
+  if (!env.ADMIN_PASSWORD) return null;
+  const cookie = request.headers.get("Cookie") || "";
+  const m = cookie.match(/(?:^|;\s*)__Host-kb_session=([A-Za-z0-9._-]{20,300})/);
+  if (!m) return null;
+  const parts = m[1].split(".");
+  if (parts.length !== 5 || parts[0] !== "v1" || (parts[1] !== "admin" && parts[1] !== "staff")) return null;
+  const exp = Number(parts[2]);
+  if (!Number.isInteger(exp) || exp <= Math.floor(Date.now() / 1000)) return null;
+  const sig = b64urlDecode(parts[4]);
+  if (!sig) return null;
+  const ok = await crypto.subtle.verify("HMAC", await sessionKey(env), sig, new TextEncoder().encode(parts.slice(0, 4).join(".")));
+  return ok ? { role: parts[1] as Role, exp } : null;
+}
+
+function sessionCookie(token: string, maxAge: number): string {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+
+/** Same-site check for anything that changes data or logs in (blocks cross-site requests). */
+function fromOwnSite(request: Request): boolean {
+  return request.headers.get("Origin") === OWN_ORIGIN;
+}
+
+function isAdmin(request: Request, _env: Env): boolean {
+  return sessions.get(request)?.role === "admin";
+}
+
+function isStaff(request: Request, _env: Env): boolean {
+  return sessions.get(request)?.role === "staff";
+}
+
+/** Whether an order / repair has a live GST bill the customer can view. */
+async function hasBill(env: Env, type: string, refId: string): Promise<boolean> {
+  try {
+    return !!(await env.DB.prepare("SELECT 1 FROM invoices WHERE type = ? AND ref_id = ? AND status = 'issued'").bind(type, refId).first());
+  } catch { return false; } // billing tables not created yet
 }
 
 /** 9876543210 -> 98XXXXX210 */
@@ -593,7 +670,36 @@ async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string
 }
 
 
+/**
+ * Hourly job (wrangler.toml [triggers]): UPI orders still unpaid after 24 hours are
+ * cancelled and their stock is put back, so unpaid orders can't hold stock forever.
+ */
+async function cancelStaleUpiOrders(env: Env): Promise<number> {
+  const cutoff = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const { results } = await env.DB.prepare(
+    `SELECT id, items FROM orders
+     WHERE payment_method = 'upi' AND status = 'awaiting_payment' AND created < ? LIMIT 200`
+  ).bind(cutoff).all<{ id: string; items: string }>();
+  let cancelled = 0;
+  for (const o of results ?? []) {
+    const claim = await env.DB.prepare(
+      "UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'awaiting_payment'"
+    ).bind(o.id).run();
+    if (claim.meta.changes === 0) continue; // paid or cancelled meanwhile
+    const lines: { id: string; qty: number }[] = JSON.parse(o.items || "[]");
+    if (lines.length)
+      await env.DB.batch(lines.map((l) => env.DB.prepare("UPDATE products SET stock = stock + ? WHERE id = ?").bind(l.qty, l.id)));
+    cancelled++;
+  }
+  if (cancelled) console.log(`Auto-cancelled ${cancelled} unpaid UPI order(s)`);
+  return cancelled;
+}
+
 export default {
+  async scheduled(_event: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(cancelStaleUpiOrders(env));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const origin = request.headers.get("Origin");
     const reqUrl = new URL(request.url);
@@ -660,6 +766,10 @@ export default {
     } catch (err) {
       console.error("Rate limit check failed", err);
     }
+
+    // Work out who is logged in. Changes (POST) only count as logged in from this site.
+    const sess = await readSession(request, env);
+    if (sess && (request.method !== "POST" || fromOwnSite(request))) sessions.set(request, sess);
 
     const res = await route(request, env);
 
@@ -856,6 +966,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             priority: row.priority,
             created: row.created,
             updated: row.updated_at || "",
+            hasBill: await hasBill(env, "repair", row.id),
           },
           200,
           origin
@@ -1316,6 +1427,60 @@ async function route(request: Request, env: Env): Promise<Response> {
         );
       }
 
+      // ---------- Login / who am I / logout ----------
+      if (request.method === "POST" && url.pathname === "/auth/login") {
+        if (!fromOwnSite(request)) return json({ error: "Please log in from the shop's manage page" }, 403, origin);
+        if (!env.ADMIN_PASSWORD || !env.STAFF_PASSWORD)
+          return json({ error: "Passwords are not set up on the server" }, 503, origin);
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const pw = String(body?.password ?? "").slice(0, 200);
+        const role: Role | null = timingSafeEqual(pw, env.ADMIN_PASSWORD) ? "admin"
+          : timingSafeEqual(pw, env.STAFF_PASSWORD) ? "staff" : null;
+        if (!role) return json({ error: "Wrong password" }, 401, origin);
+        const { token, exp } = await createSessionToken(env, role);
+        const res = json({ role, expiresAt: new Date(exp * 1000).toISOString() }, 200, origin);
+        res.headers.append("Set-Cookie", sessionCookie(token, SESSION_TTL_SEC));
+        return res;
+      }
+      if (request.method === "GET" && url.pathname === "/auth/me") {
+        const sess = sessions.get(request);
+        if (!sess) return json({ error: "Not logged in" }, 401, origin);
+        return json({ role: sess.role, expiresAt: new Date(sess.exp * 1000).toISOString() }, 200, origin);
+      }
+      if (request.method === "POST" && url.pathname === "/auth/logout") {
+        if (!fromOwnSite(request)) return json({ error: "Forbidden" }, 403, origin);
+        const res = json({ success: true }, 200, origin);
+        res.headers.append("Set-Cookie", sessionCookie("", 0));
+        return res;
+      }
+
+      // ---------- PUBLIC: shop details for the contact section and job cards ----------
+      if (request.method === "GET" && url.pathname === "/shop-info") {
+        const res = json(await publicShopInfo(env), 200, origin);
+        res.headers.set("Cache-Control", "public, max-age=300");
+        return res;
+      }
+
+      // ---------- PUBLIC: a customer's own GST bill (order or repair ID + mobile) ----------
+      if (request.method === "POST" && url.pathname === "/invoices/mine") {
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const type = body?.type === "repair" ? "repair" : body?.type === "order" ? "order" : "";
+        const id = cleanText(body?.id, MAX_ID).toUpperCase();
+        const phone = cleanPhone(body?.phone);
+        if (!type || !/^[A-Z0-9-]{4,32}$/.test(id) || !validIndianMobile(phone))
+          return json({ error: "Enter a valid ID and 10-digit mobile" }, 400, origin);
+        if (await idLocked(env, id)) return json({ error: LOCKED_MSG }, 429, origin);
+        const r = await customerInvoice(env, type, id, phone);
+        if (!r.found) {
+          await recordIdFail(env, id);
+          return json({ error: "No matching record found" }, 404, origin);
+        }
+        if (!r.invoice) return json({ error: "The bill isn't ready yet. Please check again later." }, 404, origin);
+        return json(r.invoice, 200, origin);
+      }
+
       // ---------- PUBLIC: which payment options are switched on ----------
       if (request.method === "GET" && url.pathname === "/payments/config") {
         const upi = upiConfig(env);
@@ -1388,6 +1553,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             created: row.created,
             courier: row.courier || "",
             consignmentNo: row.consignment_no || "",
+            hasBill: await hasBill(env, "order", row.id),
             ...(row.status === "awaiting_payment" && row.payment_method === "upi" && upiConfig(env)
               ? { upi: { link: upiLink(upiConfig(env)!, Math.round(row.amount / 100), row.id), id: upiConfig(env)!.id, name: upiConfig(env)!.name } }
               : {}),

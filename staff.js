@@ -1,7 +1,6 @@
-// Refuse to run inside another site's frame (clickjacking protection).
-if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
+// Runs only as a tab inside /manage (see screen-guard.js); login is the shared session.
+if (!window.KBScreen) throw new Error("Open this screen from /manage");
     const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
-    let staffPass = "";
     const $ = (id) => document.getElementById(id);
 
     function showMsg(el, text, type) {
@@ -17,40 +16,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     async function api(path, options = {}) {
       const headers = {
         "Content-Type": "application/json",
-        "X-Staff-Password": staffPass,
         ...(options.headers || {})
       };
-      const res = await fetch(API_BASE + path, { ...options, headers });
+      const res = await fetch(API_BASE + path, { ...options, headers, credentials: "same-origin" });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401) window.KBScreen.loggedOut();
       if (!res.ok) throw new Error(data.error || "Request failed");
       return data;
     }
-
-    $("loginBtn").onclick = async () => {
-      const pass = $("password").value.trim();
-      if (!pass) return showMsg($("loginMsg"), "Enter password", "error");
-      staffPass = pass;
-      try {
-        await api("/staff/repairs");
-        $("loginBox").classList.add("hidden");
-        $("dashboard").classList.remove("hidden");
-        loadRepairs();
-        loadPhotos();
-      } catch (e) {
-        staffPass = "";
-        showMsg($("loginMsg"), "Wrong password", "error");
-      }
-    };
-    $("password").onkeydown = (e) => { if (e.key === "Enter") $("loginBtn").click(); };
-
-    $("logoutBtn").onclick = () => {
-      staffPass = "";
-      $("dashboard").classList.add("hidden");
-      $("loginBox").classList.remove("hidden");
-      $("password").value = "";
-      $("staffName").value = "";
-      hideMsg($("loginMsg"));
-    };
 
     // ===== Product photos =====
     let photoFor = null;
@@ -104,7 +77,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
           return;
         }
         let html = `<table><thead><tr>
-          <th>ID</th><th>Customer</th><th>Device</th><th>Status</th><th>Updated By</th><th>Change</th>
+          <th>ID</th><th>Customer</th><th>Device</th><th>Status</th><th>Updated By</th><th>Change</th><th>Slip</th>
         </tr></thead><tbody>`;
         for (const r of repairs) {
           const badgeClass = {
@@ -129,10 +102,13 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
                 <option value="Cancelled">Cancelled</option>
               </select>
             </td>
+            <td><button class="small" data-jobcard="${escapeHtml(r.id)}">Job card</button></td>
           </tr>`;
         }
         html += `</tbody></table>`;
         $("repairTable").innerHTML = html;
+        $("repairTable").querySelectorAll("[data-jobcard]").forEach(b => b.onclick = () =>
+          window.KBJobCard.print(repairs.find(r => r.id === b.dataset.jobcard), $("jobPaper").value));
 
         $("repairTable").querySelectorAll("select").forEach(sel => {
           const row = repairs.find(r => r.id === sel.dataset.id);
@@ -176,3 +152,10 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         showMsg($("repairMsg"), e.message, "error");
       }
     }
+
+    // Logged in through /manage: show the dashboard straight away.
+    $("loginBox").remove();
+    $("logoutBtn").remove();
+    $("dashboard").classList.remove("hidden");
+    loadRepairs();
+    loadPhotos();

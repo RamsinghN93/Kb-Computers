@@ -1,9 +1,8 @@
-// Refuse to run inside another site's frame (clickjacking protection).
-if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
+// Runs only as a tab inside /manage (see screen-guard.js); login is the shared session.
+if (!window.KBScreen) throw new Error("Open this screen from /manage");
 (function () {
   "use strict";
   const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
-  let adminPassword = ""; // memory only
   let settings = null, states = {}, rates = [], products = [];
   let lines = []; // bill lines being edited
   let source = { type: "counter", refId: "" };
@@ -22,31 +21,31 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   async function api(path, options = {}) {
     const res = await fetch(API_BASE + path, {
       ...options,
-      headers: { "Content-Type": "application/json", "X-Admin-Password": adminPassword, ...(options.headers || {}) },
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      credentials: "same-origin",
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401) window.KBScreen.loggedOut();
     if (!res.ok) { const e = new Error(data.error || "Request failed"); e.status = res.status; e.data = data; throw e; }
     return data;
   }
   function say(el, text, ok) { el.textContent = text || ""; el.classList.toggle("ok", !!ok); }
 
   // ===== Sign in / tabs =====
-  async function signIn() {
-    adminPassword = $("adminPass").value;
-    if (!adminPassword) { say($("loginMsg"), "Enter the admin password."); return; }
+  // Logged in through /manage: open straight away.
+  async function start() {
+    $("loginBox").remove();
+    $("logoutBtn").remove();
     try {
       await loadSettings();
-      $("adminPass").value = "";
-      $("loginBox").classList.add("hidden");
       $("tabs").classList.remove("hidden");
       await loadProducts();
       await startFromUrl();
     } catch (e) {
-      adminPassword = "";
-      say($("loginMsg"), e.status === 401 ? "Wrong password." : e.status === 429 ? e.message : "Could not open billing: " + e.message);
+      $("newBill").classList.remove("hidden");
+      say($("billMsg"), "Could not open billing: " + e.message);
     }
   }
-  function signOut() { adminPassword = ""; location.href = location.pathname; }
 
   function showTab(id) {
     ["newBill", "billsBox", "settingsBox", "viewBox"].forEach(t => $(t).classList.toggle("hidden", t !== id));
@@ -58,7 +57,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
 
   // ===== Settings =====
   const SKEYS = ["shop_name", "legal_name", "gstin", "address", "city", "pin", "phone", "email", "invoice_prefix",
-    "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac", "delivery_sac", "terms"];
+    "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac", "delivery_sac", "terms", "hours", "whatsapp"];
   async function loadSettings() {
     const d = await api("/admin/billing/settings");
     settings = d.settings; states = d.states; rates = d.rates;
@@ -253,7 +252,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <div class="stat"><b>₹${money(s.cgstPaise)}</b><span>CGST</span></div>
         <div class="stat"><b>₹${money(s.sgstPaise)}</b><span>SGST</span></div>
         <div class="stat"><b>₹${money(s.igstPaise)}</b><span>IGST</span></div>
-        <div class="stat"><b>₹${money(s.grandPaise)}</b><span>Total billed</span></div>`;
+        <div class="stat"><b>₹${money(s.grandPaise)}</b><span>Total billed</span></div>
+        <div class="stat"><b>₹${money(s.creditDuePaise)}</b><span>Credit not yet paid</span></div>`;
       renderBills();
     } catch (e) { say($("listMsg"), e.message); }
   }
@@ -266,12 +266,13 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <td>${esc(dateIN(b.created))}<br><small class="muted">${esc(timeIN(b.created))}</small></td>
         <td>${esc(b.customer)}${b.customerGstin ? `<br><small class="muted">${esc(b.customerGstin)}</small>` : ""}</td>
         <td>${esc(TYPE[b.type] || b.type)}${b.refId ? `<br><small class="muted">${esc(b.refId)}</small>` : ""}</td>
-        <td>${esc(PAY[b.paymentMode] || b.paymentMode)}</td>
+        <td>${esc(PAY[b.paymentMode] || b.paymentMode)}${b.paymentMode === "credit" ? (b.settledMode ? `<br><small class="muted">Paid ${esc(dateIN(b.settledAt))} · ${esc(PAY[b.settledMode] || b.settledMode)}</small>` : `<br><span class="pill due">Due</span>`) : ""}</td>
         <td class="num">${money(b.taxablePaise)}</td>
         <td class="num">${money(b.cgstPaise + b.sgstPaise + b.igstPaise)}</td>
         <td class="num"><b>${money(b.grandPaise)}</b></td>
         <td><span class="pill ${esc(b.status)}">${b.status === "issued" ? "Issued" : "Cancelled"}</span></td>
         <td class="actions"><button class="btn btn-outline btn-sm" data-view="${esc(b.id)}" type="button">View / print</button>
+          ${b.status === "issued" && b.paymentMode === "credit" && !b.settledMode ? `<button class="btn btn-primary btn-sm" data-settle="${esc(b.id)}" type="button">Mark paid</button>` : ""}
           ${b.status === "issued" ? `<button class="btn btn-danger btn-sm" data-cancel="${esc(b.id)}" type="button">Cancel</button>` : ""}</td>
       </tr>`).join("") : `<tr><td colspan="10" class="empty">No bills in this period.</td></tr>`;
   }
@@ -281,6 +282,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     try {
       await api("/admin/invoices/cancel", { method: "POST", body: JSON.stringify({ id, reason }) });
       await loadProducts();
+      loadBills();
+    } catch (e) { say($("listMsg"), e.message); }
+  }
+  async function settleBill(id) {
+    const ans = prompt(`Bill ${id} has been paid?\nType how: cash, upi, card or bank`, "cash");
+    if (ans === null) return;
+    try {
+      await api("/admin/invoices/settle", { method: "POST", body: JSON.stringify({ id, mode: ans.trim().toLowerCase() }) });
       loadBills();
     } catch (e) { say($("listMsg"), e.message); }
   }
@@ -313,105 +322,10 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     area.className = paper();
     area.innerHTML = paper() === "a4" ? a4(currentInvoice) : thermal(currentInvoice);
   }
-  function a4(v) {
-    const s = v.seller, c = v.customer, t = v.totals;
-    const state = code => `${esc(v.states[code] || "")} (${esc(code)})`;
-    const taxCols = v.interState ? "<th class=\"num\">IGST ₹</th>" : "<th class=\"num\">CGST ₹</th><th class=\"num\">SGST ₹</th>";
-    const hsn = {};
-    v.lines.forEach(l => {
-      const k = l.hsn + "|" + l.gstRate;
-      hsn[k] = hsn[k] || { hsn: l.hsn, rate: l.gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
-      hsn[k].taxable += l.taxablePaise; hsn[k].cgst += l.cgstPaise; hsn[k].sgst += l.sgstPaise; hsn[k].igst += l.igstPaise;
-    });
-    return `<div class="inv">
-      ${v.status === "cancelled" ? `<div class="cancelled-mark">CANCELLED</div>` : ""}
-      <h1>TAX INVOICE</h1>
-      <div class="two">
-        <div class="box">
-          <div class="seller-name">${esc(s.shopName || s.name)}</div>
-          ${s.name && s.name !== s.shopName ? `<div>${esc(s.name)}</div>` : ""}
-          <div>${esc(s.address)}${s.city ? ", " + esc(s.city) : ""}${s.pin ? " – " + esc(s.pin) : ""}</div>
-          ${s.phone ? `<div>Phone: ${esc(s.phone)}</div>` : ""}${s.email ? `<div>${esc(s.email)}</div>` : ""}
-          <div><b>GSTIN: ${esc(s.gstin)}</b></div>
-          <div>State: ${state(s.stateCode)}</div>
-        </div>
-        <div class="box">
-          <div><span class="lbl">Invoice no.</span><br><b>${esc(v.id)}</b></div>
-          <div><span class="lbl">Date</span><br>${esc(dateIN(v.created))} ${esc(timeIN(v.created))}</div>
-          <div><span class="lbl">Place of supply</span><br>${state(c.state)}</div>
-          <div><span class="lbl">Payment</span><br>${esc(PAY[v.paymentMode] || v.paymentMode)}${v.refId ? ` · ${esc(TYPE[v.type])} ${esc(v.refId)}` : ""}</div>
-        </div>
-      </div>
-      <div class="box mt">
-        <span class="lbl">Bill to</span><br><b>${esc(c.name)}</b>
-        ${c.address ? `<br>${esc(c.address)}` : ""}${c.phone ? `<br>Phone: ${esc(c.phone)}` : ""}
-        ${c.gstin ? `<br><b>GSTIN: ${esc(c.gstin)}</b>` : ""}
-      </div>
-      <table>
-        <thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="num">Qty</th><th class="num">Rate ₹</th><th class="num">Disc ₹</th><th class="num">Taxable ₹</th><th class="num">GST</th>${taxCols}<th class="num">Amount ₹</th></tr></thead>
-        <tbody>${v.lines.map((l, i) => `<tr>
-          <td>${i + 1}</td><td>${esc(l.desc)}</td><td>${esc(l.hsn)}</td><td class="num">${esc(l.qty)}</td>
-          <td class="num">${money(l.unitPaise)}</td><td class="num">${l.discountPaise ? money(l.discountPaise) : "–"}</td>
-          <td class="num">${money(l.taxablePaise)}</td><td class="num">${esc(l.gstRate)}%</td>
-          ${v.interState ? `<td class="num">${money(l.igstPaise)}</td>` : `<td class="num">${money(l.cgstPaise)}</td><td class="num">${money(l.sgstPaise)}</td>`}
-          <td class="num">${money(l.totalPaise)}</td></tr>`).join("")}</tbody>
-      </table>
-      <table class="sum"><tbody>
-        <tr><td>Taxable value</td><td class="num">₹${money(t.taxablePaise)}</td></tr>
-        ${v.interState ? `<tr><td>IGST</td><td class="num">₹${money(t.igstPaise)}</td></tr>`
-          : `<tr><td>CGST</td><td class="num">₹${money(t.cgstPaise)}</td></tr><tr><td>SGST</td><td class="num">₹${money(t.sgstPaise)}</td></tr>`}
-        ${t.roundOffPaise ? `<tr><td>Round off</td><td class="num">₹${money(t.roundOffPaise)}</td></tr>` : ""}
-        <tr class="grand"><td>Total</td><td class="num">₹${money(t.grandPaise)}</td></tr>
-      </tbody></table>
-      <div class="words">${esc(v.words)}</div>
-      <table>
-        <thead><tr><th>HSN/SAC</th><th class="num">Taxable ₹</th><th class="num">Rate</th>${v.interState ? "<th class=\"num\">IGST ₹</th>" : "<th class=\"num\">CGST ₹</th><th class=\"num\">SGST ₹</th>"}<th class="num">Total tax ₹</th></tr></thead>
-        <tbody>${Object.values(hsn).map(h => `<tr><td>${esc(h.hsn)}</td><td class="num">${money(h.taxable)}</td><td class="num">${esc(h.rate)}%</td>
-          ${v.interState ? `<td class="num">${money(h.igst)}</td>` : `<td class="num">${money(h.cgst)}</td><td class="num">${money(h.sgst)}</td>`}
-          <td class="num">${money(h.cgst + h.sgst + h.igst)}</td></tr>`).join("")}</tbody>
-      </table>
-      ${v.notes ? `<p class="mt"><b>Note:</b> ${esc(v.notes)}</p>` : ""}
-      ${v.status === "cancelled" ? `<p class="mt"><b>Cancelled:</b> ${esc(v.cancelReason)}</p>` : ""}
-      <div class="foot">
-        <div class="tiny">${esc(v.terms)}<br>${v.pricesIncludeGst ? "Prices are inclusive of GST." : ""}<br>This is a computer-generated invoice.</div>
-        <div class="sign">For <b>${esc(s.shopName || s.name)}</b><div class="space"></div>Authorised signatory</div>
-      </div>
-    </div>`;
-  }
-  function thermal(v) {
-    const s = v.seller, c = v.customer, t = v.totals;
-    const r = (a, b, cls) => `<div class="r ${cls || ""}"><span>${a}</span><span>${b}</span></div>`;
-    return `<div class="rcpt">
-      <div class="c big">${esc(s.shopName || s.name)}</div>
-      <div class="c">${esc(s.address)}${s.city ? ", " + esc(s.city) : ""}${s.pin ? " " + esc(s.pin) : ""}</div>
-      ${s.phone ? `<div class="c">Ph: ${esc(s.phone)}</div>` : ""}
-      <div class="c b">GSTIN: ${esc(s.gstin)}</div>
-      <hr><div class="c b">TAX INVOICE</div>
-      ${v.status === "cancelled" ? `<div class="cancelled-mark">CANCELLED</div>` : ""}
-      ${r("Bill: " + esc(v.id), "")}${r(esc(dateIN(v.created)), esc(timeIN(v.created)))}
-      ${r("To: " + esc(c.name), "")}${c.gstin ? r("GSTIN: " + esc(c.gstin), "") : ""}${c.phone ? r("Ph: " + esc(c.phone), "") : ""}
-      ${v.refId ? r(esc(TYPE[v.type]) + ": " + esc(v.refId), "") : ""}
-      <hr>
-      ${v.lines.map(l => `<div class="item"><div class="b">${esc(l.desc)}</div>
-        ${r(`${esc(l.qty)} × ${money(l.unitPaise)}${l.discountPaise ? " − " + money(l.discountPaise) : ""}`, money(l.totalPaise))}
-        <div class="sub">HSN ${esc(l.hsn)} · GST ${esc(l.gstRate)}%</div></div>`).join("")}
-      <hr>
-      ${r("Taxable", money(t.taxablePaise))}
-      ${v.interState ? r("IGST", money(t.igstPaise)) : r("CGST", money(t.cgstPaise)) + r("SGST", money(t.sgstPaise))}
-      ${t.roundOffPaise ? r("Round off", money(t.roundOffPaise)) : ""}
-      ${r("TOTAL ₹", money(t.grandPaise), "big")}
-      ${r("Paid by", esc(PAY[v.paymentMode] || v.paymentMode))}
-      <hr><div class="sub">${esc(v.words)}</div>
-      ${v.notes ? `<div class="sub">Note: ${esc(v.notes)}</div>` : ""}
-      <hr><div class="c sub">${esc(v.terms)}</div>
-      <div class="c b">Thank you! Visit again.</div>
-    </div>`;
-  }
+  const a4 = v => window.KBInvoice.a4(v);
+  const thermal = v => window.KBInvoice.thermal(v);
 
   // ===== Events =====
-  $("loginBtn").addEventListener("click", signIn);
-  $("adminPass").addEventListener("keydown", e => { if (e.key === "Enter") signIn(); });
-  $("logoutBtn").addEventListener("click", signOut);
   document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("addProductBtn").addEventListener("click", addProduct);
   $("productSearch").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addProduct(); } });
@@ -435,9 +349,11 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     const d = e.target.dataset || {};
     if (d.view) openInvoice(d.view);
     else if (d.cancel) cancelBill(d.cancel);
+    else if (d.settle) settleBill(d.settle);
   });
   $("backBtn").addEventListener("click", () => showTab("billsBox"));
   try { const p = localStorage.getItem("kbPaper"); if (p) $("paper").value = p; } catch (e) { /* ignore */ }
   $("paper").addEventListener("change", () => { try { localStorage.setItem("kbPaper", paper()); } catch (e) { /* ignore */ } renderInvoice(); });
   $("printBtn").addEventListener("click", () => window.print());
+  start();
 })();
