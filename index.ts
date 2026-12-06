@@ -1434,12 +1434,31 @@ async function route(request: Request, env: Env): Promise<Response> {
           return json({ error: "Passwords are not set up on the server" }, 503, origin);
         let body: any;
         try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        // Username picks the account; each account has its own password.
+        const user = String(body?.username ?? "").trim().toLowerCase().slice(0, 40);
         const pw = String(body?.password ?? "").slice(0, 200);
-        const role: Role | null = timingSafeEqual(pw, env.ADMIN_PASSWORD) ? "admin"
-          : timingSafeEqual(pw, env.STAFF_PASSWORD) ? "staff" : null;
-        if (!role) return json({ error: "Wrong password" }, 401, origin);
+        const accounts: Record<string, { role: Role; secret: string }> = {
+          admin: { role: "admin", secret: env.ADMIN_PASSWORD },
+          staff: { role: "staff", secret: env.STAFF_PASSWORD },
+        };
+        const acct = accounts[user];
+        // Always run one comparison so a wrong username takes as long as a wrong password.
+        const match = timingSafeEqual(pw, acct ? acct.secret : env.ADMIN_PASSWORD) && !!acct;
+        if (!match) return json({ error: "Wrong username or password" }, 401, origin);
+        const role = acct.role;
         const { token, exp } = await createSessionToken(env, role);
-        const res = json({ role, expiresAt: new Date(exp * 1000).toISOString() }, 200, origin);
+        const res = json(
+          {
+            role,
+            expiresAt: new Date(exp * 1000).toISOString(),
+            // Same password for both accounts means staff could log in as admin.
+            warning: role === "admin" && timingSafeEqual(env.STAFF_PASSWORD, env.ADMIN_PASSWORD)
+              ? "Admin and staff passwords are the same, so staff can log in as admin. Please change one of them."
+              : "",
+          },
+          200,
+          origin
+        );
         res.headers.append("Set-Cookie", sessionCookie(token, SESSION_TTL_SEC));
         return res;
       }

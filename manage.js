@@ -1,6 +1,9 @@
 // Shop manager: one login, then tabs for each area. The admin / orders / billing / staff
 // screens open inside the page; the login itself is a secure cookie the server checks.
 if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
+// The login only works on the real site (not the old github.io copy): go there.
+const KB_SITE = "https://kb-computers-api.nramsingh93.workers.dev";
+if (location.origin !== KB_SITE) { document.documentElement.style.display = "none"; location.replace(KB_SITE + "/manage" + location.search + location.hash); throw new Error("Moving to the real site"); }
 (function () {
   "use strict";
   const TABS = {
@@ -38,7 +41,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     $("loginBox").classList.remove("hidden");
     $("loginMsg").textContent = message || "";
     $("pw").value = "";
-    $("pw").focus();
+    $("warnBox").classList.add("hidden");
+    ($("user").value ? $("pw") : $("user")).focus();
   }
 
   function showApp(r, expiresAt) {
@@ -93,14 +97,20 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
 
   async function logIn(e) {
     e.preventDefault();
+    const username = $("user").value.trim().toLowerCase();
     const password = $("pw").value;
-    if (!password) return;
+    if (!username || !password) return;
     $("loginBtn").disabled = true;
     $("loginMsg").textContent = "";
     try {
-      const r = await call("/auth/login", { method: "POST", body: JSON.stringify({ password }) });
-      if (r.ok) { $("pw").value = ""; showApp(r.data.role, r.data.expiresAt); }
-      else $("loginMsg").textContent = r.status === 401 ? "Wrong password." : r.data.error || "Could not log in.";
+      const r = await call("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      if (r.ok) {
+        $("pw").value = "";
+        $("warnBox").textContent = r.data.warning || "";
+        $("warnBox").classList.toggle("hidden", !r.data.warning);
+        showApp(r.data.role, r.data.expiresAt);
+      }
+      else $("loginMsg").textContent = r.status === 401 ? "Wrong username or password." : r.data.error || "Could not log in.";
     } catch (err) {
       $("loginMsg").textContent = "Network error. Please try again.";
     } finally {
