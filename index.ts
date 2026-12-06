@@ -279,7 +279,11 @@ async function readCappedBody(request: Request, max: number): Promise<ArrayBuffe
 
 function withSecurityHeaders(res: Response): Response {
   const out = new Response(res.body, res);
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    // A route may loosen this one on purpose (public product photos).
+    if (k === "Cross-Origin-Resource-Policy" && out.headers.has(k)) continue;
+    out.headers.set(k, v);
+  }
   // Responses contain stock, orders and customer data: never cache them.
   if (!out.headers.has("Cache-Control")) out.headers.set("Cache-Control", "no-store");
   // Access-Control-Allow-Origin changes with the Origin header.
@@ -707,6 +711,9 @@ async function route(request: Request, env: Env): Promise<Response> {
             // Versioned addresses (?v=...) never change, so they can be cached for a year.
             "Cache-Control": url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=300",
             "Content-Disposition": "inline",
+            // Product photos are public: let the shop and admin pages show them from
+            // either address (workers.dev or the old github.io copy).
+            "Cross-Origin-Resource-Policy": "cross-origin",
           },
         });
       }
