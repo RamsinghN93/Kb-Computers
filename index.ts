@@ -1,3 +1,4 @@
+import { handleBilling } from "./billing";
 ﻿/**
  * KB Computers – Cloudflare Worker + D1
  * Hardened: secrets via env, input sanitization, CORS lockdown,
@@ -1459,6 +1460,13 @@ async function route(request: Request, env: Env): Promise<Response> {
         if (r.meta.changes === 0)
           return json({ error: "Order not found or cannot be changed" }, 404, origin);
         return json({ success: true, id, status }, 200, origin);
+      }
+
+      // ---------- ADMIN: GST billing (billing.ts) ----------
+      if (url.pathname.startsWith("/admin/billing/") || url.pathname.startsWith("/admin/invoices/")) {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        const res = await handleBilling(request, url, env, origin, { json, cleanText, cleanPhone, validIndianMobile });
+        if (res) return res;
       }
 
       return json({ error: "Not found" }, 404, origin);

@@ -92,6 +92,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <button class="btn btn-outline btn-sm" data-pack="${esc(o.id)}" ${canPack ? "" : "disabled"}>Mark packed</button>
         <button class="btn btn-outline btn-sm" data-ship="${esc(o.id)}" ${canShip ? "" : "disabled"}>Add courier &amp; ship</button>
         <button class="btn btn-outline btn-sm" data-deliver="${esc(o.id)}" ${open ? "" : "disabled"}>Mark delivered</button>
+        ${["placed", "paid", "ready", "packed", "shipped", "delivered"].includes(o.status) ? `<a class="btn btn-outline btn-sm" href="admin-billing.html?order=${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Invoice</a>` : ""}
         <button class="btn btn-outline btn-sm" data-cancel="${esc(o.id)}" ${canPack || awaitingUpi ? "" : "disabled"}>Cancel &amp; restock</button>
       </div>`;
   }

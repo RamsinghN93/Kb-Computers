@@ -174,7 +174,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         }
 
         let html = `<table><thead><tr>
-          <th>ID</th><th>Customer</th><th>Device</th><th>Status</th><th>Change</th>
+          <th>ID</th><th>Customer</th><th>Device</th><th>Status</th><th>Change</th><th>Bill</th>
         </tr></thead><tbody>`;
 
         for (const r of repairs) {
@@ -200,6 +200,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
                 <option value="Cancelled">Cancelled</option>
               </select>
             </td>
+            <td><a class="btn-link" href="admin-billing.html?repair=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Bill</a></td>
           </tr>`;
         }
         html += `</tbody></table>`;
