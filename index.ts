@@ -190,6 +190,8 @@ function upiLink(upi: { id: string; name: string }, rupees: number, orderId: str
 
 // ---------- Website pages (served from [assets]) ----------
 
+// The Worker's workers.dev address. Pages served by the Worker use 'self' for their own
+// address (any domain); this extra entry only matters for the GitHub Pages copy.
 const API_ORIGIN = "https://kb-computers-api.nramsingh93.workers.dev";
 
 // Strict CSP: nothing inline, nothing from other sites except Razorpay checkout on the shop.
@@ -394,7 +396,6 @@ type Role = "admin" | "staff";
 type Session = { role: Role; exp: number };
 const SESSION_COOKIE = "__Host-kb_session";
 const SESSION_TTL_SEC = 12 * 3600;
-const OWN_ORIGIN = "https://kb-computers-api.nramsingh93.workers.dev";
 const sessions = new WeakMap<Request, Session>();
 
 const b64url = (bytes: ArrayBuffer | Uint8Array) =>
@@ -443,9 +444,13 @@ function sessionCookie(token: string, maxAge: number): string {
   return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 }
 
-/** Same-site check for anything that changes data or logs in (blocks cross-site requests). */
+/**
+ * Same-site check for anything that changes data or logs in (blocks cross-site requests).
+ * Compares with the address this request came in on, so it works on workers.dev today
+ * and on your own domain once it is connected, with no code change.
+ */
 function fromOwnSite(request: Request): boolean {
-  return request.headers.get("Origin") === OWN_ORIGIN;
+  return request.headers.get("Origin") === new URL(request.url).origin;
 }
 
 function isAdmin(request: Request, _env: Env): boolean {

@@ -1,6 +1,8 @@
 // Runs only as a tab inside /manage (see screen-guard.js); login is the shared session.
 if (!window.KBScreen) throw new Error("Open this screen from /manage");
-    const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
+    // Works on any address the Worker serves (workers.dev now, your own domain later).
+    // Only the GitHub Pages copy needs to call the Worker by its full address.
+    const API_BASE = location.hostname.endsWith("github.io") ? "https://kb-computers-api.nramsingh93.workers.dev" : location.origin;
     let editingId = null;
 
     const $ = (id) => document.getElementById(id);

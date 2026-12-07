@@ -2,7 +2,9 @@
 if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
 (function () {
   // ===== CONFIG =====
-  const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
+  // Works on any address the Worker serves (workers.dev now, your own domain later).
+  // Only the GitHub Pages copy needs to call the Worker by its full address.
+  const API_BASE = location.hostname.endsWith("github.io") ? "https://kb-computers-api.nramsingh93.workers.dev" : location.origin;
   let WA_NUMBER = "919843162978"; // replaced by the number in Shop settings
   const CART_KEY = "kb_visit_list_v2";
   const OLD_CART_KEY = "kb_cart_local_v1";

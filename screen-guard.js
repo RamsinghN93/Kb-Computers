@@ -4,7 +4,6 @@
 // - Lets a screen tell /manage that the login has expired.
 (function () {
   "use strict";
-  const OWN = "https://kb-computers-api.nramsingh93.workers.dev";
   const TAB = { "/admin": "products", "/admin-orders": "orders", "/admin-billing": "billing", "/staff": "staff" };
 
   if (window.top === window.self) {
@@ -14,7 +13,7 @@
       .filter(k => /^[A-Za-z0-9-]{4,32}$/.test(q.get(k) || ""))
       .map(k => `&${k}=${encodeURIComponent(q.get(k))}`).join("");
     document.documentElement.style.display = "none";
-    location.replace(`${OWN}/manage${tab ? `?tab=${tab}${extra}` : ""}`);
+    location.replace(`manage${tab ? `?tab=${tab}${extra}` : ""}`); // same site, same folder
     return;
   }
 

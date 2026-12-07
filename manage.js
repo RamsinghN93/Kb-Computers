@@ -1,9 +1,21 @@
 // Shop manager: one login, then tabs for each area. The admin / orders / billing / staff
 // screens open inside the page; the login itself is a secure cookie the server checks.
 if (window.top !== window.self) { document.documentElement.style.display = "none"; throw new Error("Framed"); }
-// The login only works on the real site (not the old github.io copy): go there.
-const KB_SITE = "https://kb-computers-api.nramsingh93.workers.dev";
-if (location.origin !== KB_SITE) { document.documentElement.style.display = "none"; location.replace(KB_SITE + "/manage" + location.search + location.hash); throw new Error("Moving to the real site"); }
+// GitHub Pages can't run the login (no server there). Show where to log in instead of redirecting.
+if (location.hostname.endsWith("github.io")) {
+  document.addEventListener("DOMContentLoaded", () => {
+    const box = document.getElementById("loginBox");
+    document.getElementById("loading").classList.add("hidden");
+    box.classList.remove("hidden");
+    box.textContent = "";
+    const h = document.createElement("h1"); h.textContent = "Please use the main address";
+    const p = document.createElement("p"); p.className = "muted";
+    p.textContent = "The shop manager login works only on the shop's main address (the Cloudflare address, or your own domain once it is connected).";
+    const a = document.createElement("a"); a.className = "btn btn-primary"; a.href = "https://kb-computers-api.nramsingh93.workers.dev/manage"; a.textContent = "Open the shop manager";
+    box.append(h, p, a);
+  });
+  throw new Error("Login not available on GitHub Pages");
+}
 (function () {
   "use strict";
   const TABS = {

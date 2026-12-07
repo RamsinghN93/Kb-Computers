@@ -3,7 +3,9 @@
 // The QR code opens the shop's repair tracking with the repair ID filled in.
 (function () {
   "use strict";
-  const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
+  // Works on any address the Worker serves (workers.dev now, your own domain later).
+  // Only the GitHub Pages copy needs to call the Worker by its full address.
+  const API_BASE = location.hostname.endsWith("github.io") ? "https://kb-computers-api.nramsingh93.workers.dev" : location.origin;
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const when = iso => new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   let shop = null;
@@ -81,7 +83,7 @@
     area.innerHTML = customerCopy(s, repair) + (paper === "t80" ? "" : shopCopy(s, repair));
     const slot = area.querySelector(".qr-slot");
     try {
-      const link = API_BASE + "/?track=" + encodeURIComponent(repair.id) + "#repairs";
+      const link = (location.hostname.endsWith("github.io") ? location.origin + "/Kb-Computers" : location.origin) + "/?track=" + encodeURIComponent(repair.id) + "#repairs";
       slot.replaceWith(window.KBQR.svg(link, 110));
     } catch (e) { slot.remove(); }
     document.body.classList.add("print-mode");
