@@ -73,3 +73,12 @@ body:not(.print-mode) #printArea.screen-hidden { display: none; }
 #printArea.t80 .job .title, #printArea.t58 .job .title { text-align: center; }
 #printArea.t80 .job .qr, #printArea.t58 .job .qr { flex-direction: column; text-align: center; }
 .job .lbl.gap { margin-top: 8px; }
+
+/* KB Computers logo on bills and job cards */
+.inv-logo { float: right; width: 62px; color: #a8792b; margin: 0 0 4px 8px; }
+.inv-logo svg, .job-logo svg { width: 100%; height: auto; display: block; }
+.rcpt-logo svg { width: 46mm; height: auto; color: #000; }
+.job-logo { width: 58px; flex: none; color: #a8792b; }
+.job .job-shop { flex: 1; }
+#printArea.t80 .job-logo, #printArea.t58 .job-logo { margin: 0 auto 4px; color: #000; }
+@media print { .inv-logo, .job-logo { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

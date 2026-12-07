@@ -30,7 +30,8 @@
   function header(s, r, copy) {
     const place = [s.address, s.city, s.pin].filter(Boolean).map(esc).join(", ");
     return `<div class="head">
-      <div><div class="shop">${esc(s.name || "KB Computers")}</div>
+      ${window.KBLogo ? `<div class="job-logo">${window.KBLogo.mark}</div>` : ""}
+      <div class="job-shop"><div class="shop">${esc(s.name || "KB Computers")}</div>
         ${place ? `<div>${place}</div>` : ""}
         ${s.phone ? `<div>Phone: ${esc(s.phone)}</div>` : ""}
         ${s.gstin ? `<div>GSTIN: ${esc(s.gstin)}</div>` : ""}</div>

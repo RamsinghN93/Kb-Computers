@@ -34,6 +34,9 @@ h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); letter-spacing: -.02em; line-heigh
 header.top { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 68px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 800; font-size: 1.05rem; letter-spacing: -.01em; }
+.brand-logo { width: 44px; height: 46px; color: #a8792b; flex: none; }
+.brand-word { height: 19px; width: auto; color: #1f2937; flex: none; }
+@media (max-width: 380px) { .brand-word { height: 15px; } }
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .85rem; }
 .brand small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); letter-spacing: 0; }
 nav.menu ul { list-style: none; display: flex; gap: 24px; }

@@ -27,6 +27,7 @@
       <h1>TAX INVOICE</h1>
       <div class="two">
         <div class="box">
+          ${window.KBLogo ? `<div class="inv-logo">${window.KBLogo.mark}</div>` : ""}
           <div class="seller-name">${esc(s.shopName || s.name)}</div>
           ${s.name && s.name !== s.shopName ? `<div>${esc(s.name)}</div>` : ""}
           <div>${esc(s.address)}${s.city ? ", " + esc(s.city) : ""}${s.pin ? " – " + esc(s.pin) : ""}</div>
@@ -81,6 +82,7 @@
     const s = v.seller, c = v.customer, t = v.totals;
     const r = (a, b, cls) => `<div class="r ${cls || ""}"><span>${a}</span><span>${b}</span></div>`;
     return `<div class="rcpt">
+      ${window.KBLogo ? `<div class="c rcpt-logo">${window.KBLogo.full}</div>` : ""}
       <div class="c big">${esc(s.shopName || s.name)}</div>
       <div class="c">${esc(s.address)}${s.city ? ", " + esc(s.city) : ""}${s.pin ? " " + esc(s.pin) : ""}</div>
       ${s.phone ? `<div class="c">Ph: ${esc(s.phone)}</div>` : ""}
