@@ -597,6 +597,42 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     }
   }
 
+  // ===== Town suggestions for home delivery (works on every phone browser) =====
+  const TN_TOWNS = ["Ambasamudram", "Ambur", "Arakkonam", "Ariyalur", "Aruppukottai", "Attur", "Avadi", "Bodinayakanur", "Chengalpattu", "Chennai", "Cheranmahadevi", "Chidambaram", "Coimbatore", "Coonoor", "Cuddalore", "Cumbum", "Devakottai", "Dharapuram", "Dharmapuri", "Dindigul", "Erode", "Gobichettipalayam", "Gudiyatham", "Hosur", "Ilayangudi", "Kadayanallur", "Kallakurichi", "Kamuthi", "Kanchipuram", "Kanniyakumari", "Karaikal", "Karaikudi", "Karur", "Kodaikanal", "Kovilpatti", "Krishnagiri", "Kumarapalayam", "Kumbakonam", "Madurai", "Manapparai", "Mannargudi", "Mayiladuthurai", "Melur", "Mettupalayam", "Mettur", "Mudukulathur", "Nagapattinam", "Nagercoil", "Namakkal", "Neyveli", "Ooty", "Palani", "Paramakudi", "Perambalur", "Periyakulam", "Pollachi", "Pudukkottai", "Puliyankudi", "Rajapalayam", "Ramanathapuram", "Ranipet", "Salem", "Sankarankovil", "Sathyamangalam", "Sattur", "Sivaganga", "Sivakasi", "Sriperumbudur", "Srivilliputhur", "Tambaram", "Tenkasi", "Thanjavur", "Theni", "Thirumangalam", "Thiruvallur", "Thiruvarur", "Thoothukudi", "Tindivanam", "Tiruchendur", "Tiruchirappalli", "Tirunelveli", "Tiruppur", "Tiruvannamalai", "Udumalaipettai", "Usilampatti", "Valparai", "Vaniyambadi", "Vellore", "Villupuram", "Virudhunagar", "Vriddhachalam", "Watrap"];
+  // Shown when the box is empty: towns near the shop first.
+  const NEAR_TOWNS = ["Rajapalayam", "Sivakasi", "Srivilliputhur", "Virudhunagar", "Sattur", "Tenkasi", "Madurai", "Tirunelveli"];
+  function showTowns() {
+    const box = $("cityList"), input = $("coCity");
+    const q = input.value.trim().toLowerCase();
+    const list = (q ? TN_TOWNS.filter(t => t.toLowerCase().startsWith(q))
+                     .concat(TN_TOWNS.filter(t => !t.toLowerCase().startsWith(q) && t.toLowerCase().includes(q)))
+                   : NEAR_TOWNS).slice(0, 8);
+    box.textContent = "";
+    if (!list.length || (list.length === 1 && list[0].toLowerCase() === q)) { hideTowns(); return; }
+    for (const t of list) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "city-opt";
+      b.setAttribute("role", "option");
+      b.textContent = t;
+      // mousedown fires before the input loses focus, so the tap always lands
+      b.addEventListener("mousedown", e => { e.preventDefault(); pickTown(t); });
+      b.addEventListener("click", () => pickTown(t));
+      box.appendChild(b);
+    }
+    box.classList.remove("hidden");
+    input.setAttribute("aria-expanded", "true");
+  }
+  function hideTowns() {
+    $("cityList").classList.add("hidden");
+    $("coCity").setAttribute("aria-expanded", "false");
+  }
+  function pickTown(t) {
+    $("coCity").value = t;
+    hideTowns();
+    $("coPin").focus();
+  }
+
   // ===== Shop details (from admin Shop settings) =====
   async function loadShopInfo() {
     try {
@@ -701,6 +737,10 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
   $("coPlace").addEventListener("click", placeOrder);
   $("okClose").addEventListener("click", () => closeModal("successModal"));
+  $("coCity").addEventListener("input", showTowns);
+  $("coCity").addEventListener("focus", showTowns);
+  $("coCity").addEventListener("blur", () => setTimeout(hideTowns, 150));
+  $("coCity").addEventListener("keydown", e => { if (e.key === "Escape") hideTowns(); });
   $("billClose").addEventListener("click", () => closeModal("billModal"));
   $("billPaper").addEventListener("change", renderBill);
   $("billPrint").addEventListener("click", printBill);
