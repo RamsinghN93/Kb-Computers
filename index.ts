@@ -499,7 +499,9 @@ async function readTrackQuery(request: Request): Promise<{ id: string; phone: st
 
 const DELIVERY_FEE = 100;            // rupees, home delivery below the free threshold
 const FREE_DELIVERY_ABOVE = 5000;    // rupees
-const SERVICE_CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
+// Home delivery anywhere in Tamil Nadu: Tamil Nadu PIN codes run from 600000 to 643999.
+const TN_PIN = /^6(0\d|1\d|2\d|3\d|4[0-3])\d{3}$/;
+const CITY_RE = /^[A-Za-z][A-Za-z .'-]{1,39}$/;
 const PAYMENT_METHODS = ["online", "cash", "upi"];
 const ADMIN_ORDER_STATUSES = ["paid", "ready", "packed", "shipped", "delivered", "cancelled"];
 // Orders in these states have already had their stock deducted, so cancelling puts it back.
@@ -578,9 +580,9 @@ function parseDelivery(body: any): { ok: true; d: Delivery } | { ok: false; erro
   const city = cleanText(body?.delivery?.city, 40);
   const pin = String(body?.delivery?.pin ?? "").replace(/\D/g, "");
   if (address.length < 10) return { ok: false, error: "Please enter the full delivery address" };
-  if (!SERVICE_CITIES.includes(city))
-    return { ok: false, error: "We deliver only in Rajapalayam, Sivakasi and Srivilliputhur" };
+  if (!CITY_RE.test(city)) return { ok: false, error: "Please enter your town or city" };
   if (!/^\d{6}$/.test(pin)) return { ok: false, error: "Invalid PIN code" };
+  if (!TN_PIN.test(pin)) return { ok: false, error: "We deliver within Tamil Nadu only. Please check the PIN code." };
   return { ok: true, d: { type: "delivery", address, city, pin } };
 }
 

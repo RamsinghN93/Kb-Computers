@@ -12,7 +12,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   const LOW_STOCK = 3;
   const DELIVERY_FEE = 100;
   const FREE_DELIVERY_ABOVE = 5000;
-  const CITIES = ["Rajapalayam", "Sivakasi", "Srivilliputhur"];
+  // Home delivery anywhere in Tamil Nadu (PIN 600000–643999).
+  const TN_PIN = /^6(0\d|1\d|2\d|3\d|4[0-3])\d{3}$/;
   const STATUS_TEXT = {
     created: "Payment pending",
     awaiting_payment: "Awaiting UPI payment",
@@ -243,11 +244,12 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     let delivery = { type: "pickup" };
     if (type === "delivery") {
       const address = cleanText($("coAddress").value, 300);
-      const city = $("coCity").value;
+      const city = cleanText($("coCity").value, 40);
       const pin = String($("coPin").value).replace(/\D/g, "");
       if (address.length < 10) return err("Please enter the full delivery address.");
-      if (!CITIES.includes(city)) return err("We deliver only in Rajapalayam, Sivakasi and Srivilliputhur.");
+      if (!/^[A-Za-z][A-Za-z .'-]{1,39}$/.test(city)) return err("Please enter your town or city.");
       if (!/^\d{6}$/.test(pin)) return err("Please enter a valid 6-digit PIN code.");
+      if (!TN_PIN.test(pin)) return err("We deliver within Tamil Nadu only. Please check the PIN code.");
       delivery = { type: "delivery", address, city, pin };
     }
 
