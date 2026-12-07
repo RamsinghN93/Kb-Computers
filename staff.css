@@ -41,3 +41,6 @@ th { color: var(--muted); font-weight: 500; }
 .photo-name { flex: 1; min-width: 0; word-break: break-word; }
 .photo-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 button.small { width: auto; padding: 6px 12px; margin: 0; font-size: 0.85rem; }
+/* Wide tables scroll sideways on phones instead of spilling out of the card */
+#repairTable, #stockTable { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.jobcard-bar { margin: 4px 0 10px; }

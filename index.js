@@ -3,7 +3,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
 (function () {
   // ===== CONFIG =====
   const API_BASE = "https://kb-computers-api.nramsingh93.workers.dev";
-  const WA_NUMBER = "919843162978";
+  let WA_NUMBER = "919843162978"; // replaced by the number in Shop settings
   const CART_KEY = "kb_visit_list_v2";
   const OLD_CART_KEY = "kb_cart_local_v1";
   const MAX_QTY = 99;
@@ -517,6 +517,10 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <div class="sum u31"><span>Total</span><span>${money(data.total)}</span></div>
         <div class="muted u32">${data.paymentMethod === "upi" ? (data.status === "awaiting_payment" ? "Paying by UPI" : "Paid by UPI") : data.paymentMethod === "online" ? "Paid online" : "Paid in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
         ${data.upi ? `<button class="btn btn-primary btn-block track-pay" id="trackPayUpi" type="button">Pay ${money(data.total)} by UPI</button>` : ""}`;
+      if (data.hasBill) {
+        out.insertAdjacentHTML("beforeend", `<button class="btn btn-outline btn-block track-bill" id="orderBillBtn" type="button">View / print GST bill</button>`);
+        $("orderBillBtn").addEventListener("click", () => showBill("order", data.id, phone));
+      }
       if (data.upi) {
         $("trackPayUpi").addEventListener("click", () =>
           showUpiPayment({ orderId: data.id, phone, total: data.total, upi: data.upi }));
@@ -581,10 +585,85 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         <div><b>${esc(data.device)}</b> · ${esc(data.priority)} priority</div>
         <div class="u24"><span class="status ${STATUS_CLASS[data.status] || ""}">${esc(data.status)}</span></div>
         <div class="muted u32">Created: ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
-        ${data.updated ? `<div class="muted u25">Last updated: ${esc(new Date(data.updated).toLocaleString("en-IN"))}</div>` : ""}`;
+        ${data.updated ? `<div class="muted u25">Last updated: ${esc(new Date(data.updated).toLocaleString("en-IN"))}</div>` : ""}
+        ${data.hasBill ? `<button class="btn btn-outline btn-block track-bill" id="repairBillBtn" type="button">View / print bill</button>` : ""}`;
+      if (data.hasBill) $("repairBillBtn").addEventListener("click", () => showBill("repair", id, phone));
     } catch (err) {
       out.innerHTML = '<span class="u28">Network error. Please try again.</span>';
     }
+  }
+
+  // ===== Shop details (from admin Shop settings) =====
+  async function loadShopInfo() {
+    try {
+      const res = await fetch(API_BASE + "/shop-info");
+      if (!res.ok) return;
+      const s = await res.json();
+      const place = [s.address, s.city, s.pin].filter(Boolean).join(", ");
+      if (s.address) {
+        $("shopAddr").textContent = place + (s.state ? ", " + s.state : "");
+        $("shopMap").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([s.name, place].filter(Boolean).join(", "));
+      }
+      if (s.hours) $("shopHours").textContent = s.hours;
+      if (s.phone) {
+        $("shopPhone").textContent = s.phone;
+        $("shopPhone").href = "tel:" + s.phone.replace(/[^0-9+]/g, "");
+        $("shopPhoneRow").classList.remove("hidden");
+      }
+      if (s.gstin) { $("shopGst").textContent = s.gstin; $("shopGstRow").classList.remove("hidden"); }
+      if (/^\d{11,13}$/.test(s.whatsapp || "")) {
+        WA_NUMBER = s.whatsapp;
+        document.querySelectorAll("a.wa-link").forEach(a => { a.href = "https://wa.me/" + s.whatsapp; });
+        const local = s.whatsapp.slice(-10);
+        $("shopWaText").textContent = "+" + s.whatsapp.slice(0, -10) + " " + local.slice(0, 5) + " " + local.slice(5);
+      }
+    } catch (e) { /* keep the defaults */ }
+  }
+
+  // ===== Customer's GST bill =====
+  let currentBill = null;
+  async function showBill(type, id, phone) {
+    try {
+      const res = await fetch(API_BASE + "/invoices/mine", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, id, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { toast(data.error || "Couldn't open the bill"); return; }
+      currentBill = data;
+      $("billTitle").textContent = "Bill " + data.id;
+      renderBill();
+      openModal("billModal");
+    } catch (e) { toast("Network error. Please try again."); }
+  }
+  function renderBill() {
+    if (!currentBill) return;
+    const paper = $("billPaper").value;
+    $("billView").innerHTML = paper === "a4" ? window.KBInvoice.a4(currentBill) : window.KBInvoice.thermal(currentBill);
+  }
+  function printBill() {
+    if (!currentBill) return;
+    const area = $("printArea");
+    area.className = $("billPaper").value;
+    area.innerHTML = $("billView").innerHTML;
+    document.body.classList.add("print-mode");
+    window.print();
+  }
+  window.addEventListener("afterprint", () => {
+    document.body.classList.remove("print-mode");
+    $("printArea").innerHTML = "";
+    $("printArea").className = "screen-hidden";
+  });
+
+  // A job card QR opens the shop with ?track=<repair ID>
+  function trackFromLink() {
+    const id = (new URLSearchParams(location.search).get("track") || "").toUpperCase();
+    if (!/^[A-Z0-9-]{4,32}$/.test(id)) return;
+    $("tId").value = id;
+    const box = $("tPhone");
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => box.focus(), 400);
   }
 
   // ===== Wiring =====
@@ -614,10 +693,15 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("searchBox").addEventListener("input", resetPaging);
   $("openCart").addEventListener("click", openDrawer);
   $("closeCart").addEventListener("click", closeDrawer);
-  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); });
+  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); closeModal("billModal"); });
   $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
   $("coPlace").addEventListener("click", placeOrder);
   $("okClose").addEventListener("click", () => closeModal("successModal"));
+  $("billClose").addEventListener("click", () => closeModal("billModal"));
+  $("billPaper").addEventListener("change", renderBill);
+  $("billPrint").addEventListener("click", printBill);
+  loadShopInfo();
+  trackFromLink();
   $("upiUtrSend").addEventListener("click", sendUtr);
   $("upiCopy").addEventListener("click", copyUpiId);
   $("upiDone").addEventListener("click", () => closeModal("upiModal"));

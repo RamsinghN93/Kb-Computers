@@ -77,3 +77,55 @@ CREATE TABLE IF NOT EXISTS product_images (
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL DEFAULT ''
 );
+
+-- ===== GST billing (admin) =====
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT ''
+);
+
+-- Last invoice number used in each financial year ("26-27").
+CREATE TABLE IF NOT EXISTS invoice_counter (
+  fy TEXT PRIMARY KEY,
+  last INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id TEXT PRIMARY KEY,                -- e.g. KB/26-27/0001
+  fy TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  type TEXT NOT NULL,                 -- counter | order | repair
+  ref_id TEXT NOT NULL DEFAULT '',    -- order or repair ID
+  created TEXT NOT NULL,
+  customer TEXT NOT NULL,             -- JSON
+  seller TEXT NOT NULL,               -- JSON snapshot of shop details at billing time
+  lines TEXT NOT NULL,                -- JSON
+  totals TEXT NOT NULL,               -- JSON (paise)
+  inter_state INTEGER NOT NULL DEFAULT 0,
+  prices_include_gst INTEGER NOT NULL DEFAULT 1,
+  payment_mode TEXT NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'issued',  -- issued | cancelled
+  cancel_reason TEXT NOT NULL DEFAULT '',
+  cancelled_at TEXT NOT NULL DEFAULT '',
+  stock_deducted INTEGER NOT NULL DEFAULT 0,
+  token TEXT NOT NULL UNIQUE,
+  UNIQUE (fy, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_invoices_created ON invoices(created);
+-- One live invoice per order / repair.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_ref ON invoices(type, ref_id) WHERE ref_id != '' AND status = 'issued';
+
+-- HSN code and GST rate remembered per product.
+CREATE TABLE IF NOT EXISTS product_tax (
+  product_id TEXT PRIMARY KEY,
+  hsn TEXT NOT NULL,
+  gst_rate REAL NOT NULL
+);
+
+-- Credit bills paid later (one row per settled bill).
+CREATE TABLE IF NOT EXISTS invoice_payments (
+  invoice_id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  paid_at TEXT NOT NULL
+);

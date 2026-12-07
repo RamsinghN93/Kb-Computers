@@ -225,3 +225,12 @@ footer .copy { border-top: 1px solid #1e293b; margin-top: 36px; padding-top: 18p
 /* Product photos */
 .art.has-photo { display: block; background: #fff; border: 1px solid var(--line); overflow: hidden; padding: 6px; }
 .art.has-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* Customer bill viewer */
+.modal.modal-wide { width: min(860px, calc(100vw - 24px)); max-height: 92vh; overflow: auto; }
+.bill-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.bill-tools label { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: .85rem; }
+.bill-view { border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-x: auto; background: #fff; }
+.bill-view .inv { min-width: 640px; font-size: 10pt; }
+.bill-view .rcpt { width: 80mm; margin: 0 auto; font-family: "Courier New", ui-monospace, monospace; font-size: 9pt; }
+.track-bill { margin-top: 10px; }

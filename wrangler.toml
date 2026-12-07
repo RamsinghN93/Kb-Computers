@@ -19,3 +19,7 @@ run_worker_first = true
 [vars]
 UPI_ID = "kbcomputers2025-1@okhdfcbank"
 UPI_NAME = "KB Computers"
+
+# Hourly: cancel UPI orders still unpaid after 24 hours and put their stock back.
+[triggers]
+crons = ["23 * * * *"]

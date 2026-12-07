@@ -149,7 +149,7 @@ export function amountInWords(paise: number): string {
 export const SETTING_KEYS = [
   "shop_name", "legal_name", "gstin", "address", "city", "pin", "phone", "email",
   "invoice_prefix", "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac",
-  "delivery_sac", "terms",
+  "delivery_sac", "terms", "hours", "whatsapp",
 ] as const;
 type Settings = Record<(typeof SETTING_KEYS)[number], string>;
 
@@ -158,6 +158,8 @@ const DEFAULT_SETTINGS: Settings = {
   phone: "", email: "", invoice_prefix: "KB", prices_include_gst: "1", default_gst_rate: "18",
   default_hsn: "8473", service_sac: "998713", delivery_sac: "996813",
   terms: "Goods once sold will not be taken back. Warranty as per manufacturer. Subject to Rajapalayam jurisdiction.",
+  hours: "Mon–Sat, 9:30 AM – 8:30 PM · Sun by appointment",
+  whatsapp: "919843162978",
 };
 
 async function loadSettings(env: BillingEnv): Promise<Settings> {
@@ -172,6 +174,48 @@ function settingsProblem(s: Settings): string | null {
   if (!s.legal_name && !s.shop_name) return "Add your business name in Shop settings";
   if (s.address.length < 5) return "Add your shop address in Shop settings";
   return null;
+}
+
+/** Shop details that are safe to show on the public website and job cards. */
+export async function publicShopInfo(env: BillingEnv) {
+  const s = await loadSettings(env);
+  return {
+    name: s.shop_name || s.legal_name, legalName: s.legal_name, address: s.address, city: s.city, pin: s.pin,
+    phone: s.phone, hours: s.hours, whatsapp: s.whatsapp, gstin: validGstin(s.gstin) ? s.gstin : "",
+    state: STATES[s.gstin.slice(0, 2)] || "Tamil Nadu",
+  };
+}
+
+/** Everything needed to show / print one bill. */
+async function invoicePayload(env: BillingEnv, r: any) {
+  const s = await loadSettings(env);
+  const totals = JSON.parse(r.totals);
+  const paid = await env.DB.prepare("SELECT mode, paid_at FROM invoice_payments WHERE invoice_id = ?")
+    .bind(r.id).first<{ mode: string; paid_at: string }>();
+  return {
+    id: r.id, type: r.type, refId: r.ref_id, created: r.created, status: r.status, cancelReason: r.cancel_reason || "",
+    customer: JSON.parse(r.customer), seller: JSON.parse(r.seller), lines: JSON.parse(r.lines), totals,
+    interState: !!r.inter_state, pricesIncludeGst: !!r.prices_include_gst, paymentMode: r.payment_mode, notes: r.notes,
+    settled: paid ? { mode: paid.mode, at: paid.paid_at } : null,
+    words: amountInWords(totals.grandPaise), terms: s.terms, states: STATES,
+  };
+}
+
+/**
+ * A customer's own bill for an online order or a repair. The mobile number must match
+ * the one on the order / repair; the caller adds rate limiting and ID lockout.
+ */
+export async function customerInvoice(env: BillingEnv, type: string, refId: string, phone: string) {
+  if (type === "order") {
+    const o = await env.DB.prepare("SELECT id FROM orders WHERE id = ? AND customer_phone = ?").bind(refId, phone).first();
+    if (!o) return { found: false as const };
+  } else if (type === "repair") {
+    const r = await env.DB.prepare("SELECT id FROM repairs WHERE id = ? AND phone = ?").bind(refId, phone).first();
+    if (!r) return { found: false as const };
+  } else return { found: false as const };
+  const inv = await env.DB.prepare("SELECT * FROM invoices WHERE type = ? AND ref_id = ? AND status = 'issued'")
+    .bind(type, refId).first<any>();
+  return { found: true as const, invoice: inv ? await invoicePayload(env, inv) : null };
 }
 
 // ---------- Validation of bill lines ----------
@@ -242,7 +286,7 @@ export async function handleBilling(
     let body: any;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
     const s = await loadSettings(env);
-    const limits: Record<string, number> = { address: 200, terms: 300, email: 100 };
+    const limits: Record<string, number> = { address: 200, terms: 300, email: 100, hours: 120 };
     for (const k of SETTING_KEYS) if (k in (body ?? {})) (s as any)[k] = deps.cleanText(body[k], limits[k] ?? 80);
     s.gstin = s.gstin.toUpperCase();
     s.invoice_prefix = s.invoice_prefix.toUpperCase();
@@ -254,6 +298,9 @@ export async function handleBilling(
       if (!HSN_RE.test(s[k])) return json({ error: "HSN/SAC codes must be 4, 6 or 8 digits" }, 400, origin);
     if (s.pin && !/^\d{6}$/.test(s.pin)) return json({ error: "PIN code must be 6 digits" }, 400, origin);
     if (s.phone && !/^[0-9+\- ]{8,16}$/.test(s.phone)) return json({ error: "Enter a valid phone number" }, 400, origin);
+    s.whatsapp = s.whatsapp.replace(/\D/g, "");
+    if (/^\d{10}$/.test(s.whatsapp)) s.whatsapp = "91" + s.whatsapp;
+    if (s.whatsapp && !/^\d{11,13}$/.test(s.whatsapp)) return json({ error: "WhatsApp number: 10-digit mobile" }, 400, origin);
     await env.DB.batch(
       SETTING_KEYS.map((k) =>
         env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(k, s[k])
@@ -434,21 +481,24 @@ export async function handleBilling(
     const fromIso = new Date(Date.parse(from + "T00:00:00+05:30")).toISOString();
     const toIso = new Date(Date.parse(to + "T23:59:59.999+05:30")).toISOString();
     const { results } = await env.DB.prepare(
-      `SELECT id, type, ref_id, created, customer, totals, payment_mode, status
-       FROM invoices WHERE created >= ? AND created <= ? ORDER BY fy DESC, seq DESC LIMIT 1000`
+      `SELECT i.id, i.type, i.ref_id, i.created, i.customer, i.totals, i.payment_mode, i.status,
+              ip.mode AS settled_mode, ip.paid_at AS settled_at
+       FROM invoices i LEFT JOIN invoice_payments ip ON ip.invoice_id = i.id
+       WHERE i.created >= ? AND i.created <= ? ORDER BY i.fy DESC, i.seq DESC LIMIT 1000`
     ).bind(fromIso, toIso).all<any>();
     const rows = (results ?? []).map((r) => {
       const c = JSON.parse(r.customer);
       const t = JSON.parse(r.totals);
       return { id: r.id, type: r.type, refId: r.ref_id, created: r.created, customer: c.name, customerGstin: c.gstin,
-        paymentMode: r.payment_mode, status: r.status, ...t };
+        paymentMode: r.payment_mode, status: r.status, settledMode: r.settled_mode || "", settledAt: r.settled_at || "", ...t };
     });
     const issued = rows.filter((r) => r.status === "issued");
     const add = (k: string) => issued.reduce((a, r: any) => a + (r[k] || 0), 0);
     return json({
       invoices: rows,
       summary: { count: issued.length, cancelled: rows.length - issued.length, taxablePaise: add("taxablePaise"),
-        cgstPaise: add("cgstPaise"), sgstPaise: add("sgstPaise"), igstPaise: add("igstPaise"), grandPaise: add("grandPaise") },
+        cgstPaise: add("cgstPaise"), sgstPaise: add("sgstPaise"), igstPaise: add("igstPaise"), grandPaise: add("grandPaise"),
+        creditDuePaise: issued.filter((r) => r.paymentMode === "credit" && !r.settledMode).reduce((a, r: any) => a + r.grandPaise, 0) },
     }, 200, origin);
   }
 
@@ -457,14 +507,23 @@ export async function handleBilling(
     const id = deps.cleanText(url.searchParams.get("id"), 20);
     const r = await env.DB.prepare("SELECT * FROM invoices WHERE id = ?").bind(id).first<any>();
     if (!r) return json({ error: "Bill not found" }, 404, origin);
-    const s = await loadSettings(env);
-    const totals = JSON.parse(r.totals);
-    return json({
-      id: r.id, type: r.type, refId: r.ref_id, created: r.created, status: r.status, cancelReason: r.cancel_reason || "",
-      customer: JSON.parse(r.customer), seller: JSON.parse(r.seller), lines: JSON.parse(r.lines), totals,
-      interState: !!r.inter_state, pricesIncludeGst: !!r.prices_include_gst, paymentMode: r.payment_mode, notes: r.notes,
-      words: amountInWords(totals.grandPaise), terms: s.terms, states: STATES,
-    }, 200, origin);
+    return json(await invoicePayload(env, r), 200, origin);
+  }
+
+  // A credit bill has been paid
+  if (p === "/admin/invoices/settle" && request.method === "POST") {
+    let body: any;
+    try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+    const id = deps.cleanText(body?.id, 20);
+    const mode = deps.cleanText(body?.mode, 10).toLowerCase();
+    if (!["cash", "upi", "card", "bank"].includes(mode)) return json({ error: "Choose how it was paid" }, 400, origin);
+    const inv = await env.DB.prepare("SELECT payment_mode, status FROM invoices WHERE id = ?").bind(id).first<any>();
+    if (!inv || inv.status !== "issued" || inv.payment_mode !== "credit")
+      return json({ error: "Only issued credit bills can be marked paid" }, 409, origin);
+    const r = await env.DB.prepare("INSERT OR IGNORE INTO invoice_payments (invoice_id, mode, paid_at) VALUES (?, ?, ?)")
+      .bind(id, mode, new Date().toISOString()).run();
+    if (r.meta.changes === 0) return json({ error: "This bill is already marked paid" }, 409, origin);
+    return json({ success: true }, 200, origin);
   }
 
   // Cancel a bill (number is kept, as GST requires; stock goes back for counter/repair bills)

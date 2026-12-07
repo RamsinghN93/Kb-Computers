@@ -81,3 +81,6 @@ th { color: var(--muted); font-weight: 500; }
 /* Product photos */
 .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; display: block; background: #fff; }
 .btn-link { display: inline-block; padding: 6px 12px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: .85rem; }
+/* Wide tables scroll sideways on phones instead of spilling out of the card */
+#repairTable, #stockTable { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.jobcard-bar { margin: 4px 0 10px; }
