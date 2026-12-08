@@ -1,4 +1,4 @@
-// Today: daily sales summary, pending work, reorder list and phone alerts (admin only).
+// Today: daily sales summary, pending work and reorder list (admin only).
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -83,59 +83,8 @@
     }
   }
 
-  // ----- WhatsApp alerts (to the owner's own WhatsApp, via CallMeBot) -----
-  async function loadAlerts() {
-    const box = $("alertsBody");
-    try {
-      const a = await api("/admin/alerts/status");
-      box.replaceChildren();
-      if (a.connected) {
-        const p = document.createElement("p");
-        p.className = "ok";
-        p.textContent = "✓ Alerts go to WhatsApp " + a.phone;
-        const row = document.createElement("div");
-        row.className = "row alert-btns";
-        row.append(button("Send today's summary now", "btn btn-primary btn-sm", async () => {
-          await api("/admin/alerts/test", { method: "POST", body: "{}" });
-          say("Sent! Check WhatsApp (it can take up to a minute).", true);
-        }), button("Turn off", "btn btn-outline btn-sm", async () => {
-          if (!confirm("Stop WhatsApp alerts?")) return;
-          await api("/admin/alerts/disconnect", { method: "POST", body: "{}" });
-          loadAlerts();
-        }));
-        box.append(p, row);
-        return;
-      }
-      box.innerHTML = `<ol class="steps">
-        <li>Open <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">callmebot.com (WhatsApp page)</a> and save the <b>CallMeBot phone number</b> shown there in your contacts.</li>
-        <li>From the WhatsApp on <b>your</b> phone, send it exactly: <b>I allow callmebot to send me messages</b></li>
-        <li>Within 2 minutes it replies with your <b>API key</b> (a number). Enter it below.</li></ol>
-        <div class="wa-form">
-          <label>Your WhatsApp number<input id="waPhone" inputmode="numeric" maxlength="14" placeholder="98431 62978" autocomplete="tel"></label>
-          <label>API key from CallMeBot<input id="waKey" inputmode="numeric" maxlength="32" autocomplete="off" placeholder="123456"></label>
-        </div>`;
-      box.append(button("Turn on WhatsApp alerts", "btn btn-primary", async () => {
-        await api("/admin/alerts/connect", { method: "POST", body: JSON.stringify({ phone: $("waPhone").value, apikey: $("waKey").value }) });
-        say("Done! A confirmation message was sent to your WhatsApp.", true);
-        loadAlerts();
-      }));
-    } catch (e) {
-      box.innerHTML = `<p class="note">${esc(e.message)}</p>`;
-    }
-  }
-  function button(text, cls, fn) {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = cls; b.textContent = text;
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      try { await fn(b); } catch (e) { say(e.message); } finally { b.disabled = false; }
-    });
-    return b;
-  }
-
   $("day").addEventListener("change", load);
-  $("refreshBtn").addEventListener("click", () => { load(); loadAlerts(); });
+  $("refreshBtn").addEventListener("click", load);
   $("printBtn").addEventListener("click", () => window.print());
   load();
-  loadAlerts();
 })();

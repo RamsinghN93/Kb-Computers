@@ -44,8 +44,6 @@ input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font:
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
 .badge.out { background: #fee2e2; color: var(--red); }
 .badge.low { background: #fef3c7; color: var(--amber); }
-.steps { margin: 8px 0 8px 20px; line-height: 1.7; }
-.code { font-size: 1.6rem; font-weight: 800; letter-spacing: .2em; background: #f1f5f9; border-radius: 10px; padding: 6px 12px; display: inline-block; }
 .ok { color: var(--green); font-weight: 700; }
 @media (max-width: 700px) {
   header, main { padding-left: 14px; padding-right: 14px; }
@@ -61,8 +59,3 @@ input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font:
   .card, .stat { break-inside: avoid; }
   .todo a { border-color: #999; }
 }
-.alert-btns { margin-top: 10px; }
-#alertsBody > .btn { margin-top: 6px; }
-.wa-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 10px; }
-.wa-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: .85rem; }
-@media (max-width: 700px) { .wa-form { grid-template-columns: 1fr; } }
