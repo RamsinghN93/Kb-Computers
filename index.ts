@@ -1,5 +1,5 @@
 import { handleBilling, publicShopInfo, customerInvoice, autoInvoiceOrder } from "./billing";
-import { handleReports, notify, itemsText, eveningDigest } from "./reports";
+import { handleReports } from "./reports";
 ﻿/**
  * KB Computers – Cloudflare Worker + D1
  * Hardened: secrets via env, input sanitization, CORS lockdown,
@@ -676,12 +676,10 @@ async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string
   }
   // The GST bill is ready as soon as the payment is confirmed, before packing.
   await autoInvoiceOrder(env, billDeps(), order.id);
-  await notify(env, `💳 PAID ONLINE · ${rupeesText(order.amount)}\nOrder ${order.id}\n${itemsText(order.items)}\nPack it: open Shop manager → Orders.`);
   return { result: "paid", orderId: order.id };
 }
 
 const billDeps = () => ({ json, cleanText, cleanPhone, validIndianMobile });
-const rupeesText = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 
 /**
@@ -712,7 +710,6 @@ async function cancelStaleUpiOrders(env: Env): Promise<number> {
 export default {
   async scheduled(_event: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(cancelStaleUpiOrders(env));
-    ctx.waitUntil(eveningDigest(env));
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -941,7 +938,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         )
           .bind(id, name, phone, device, priority, problem, created)
           .run();
-        ctx.waitUntil(notify(env, `🔧 NEW REPAIR${priority === "Urgent" ? " · URGENT" : ""}\n${id} · ${name}\n${device}: ${problem.slice(0, 200)}`));
 
         return json(
           {
@@ -1417,12 +1413,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           return json({ error: "Some items just sold out. Please update your order." }, 409, origin);
         }
 
-        ctx.waitUntil(notify(env,
-          (method === "upi" ? "🛒 NEW ORDER · waiting for UPI payment" : "🛒 NEW ORDER · " + (del.d.type === "delivery" ? "cash on delivery" : "pay at shop")) +
-          ` · ${rupeesText(total * 100)}\nOrder ${orderId} · ${cust.c.name}` +
-          (del.d.type === "delivery" ? ` · delivery to ${del.d.city}` : " · pickup at shop") +
-          `\n${itemsText(JSON.stringify(built.lines))}`));
-
         if (method === "upi" && upi) {
           return json(
             {
@@ -1560,7 +1550,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           await recordIdFail(env, id);
           return json({ error: "No unpaid UPI order found for that ID and mobile" }, 404, origin);
         }
-        ctx.waitUntil(notify(env, `💰 UPI PAYMENT SENT by customer\nOrder ${id} · UTR ${utr}\nCheck your bank / UPI app, then tap "Mark UPI paid" in Orders.`));
         return json({ success: true, message: "Thanks! We'll confirm your payment shortly." }, 200, origin);
       }
 
@@ -1687,8 +1676,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return withBill();
       }
 
-      // ---------- ADMIN: daily summary + phone alerts (reports.ts) ----------
-      if (url.pathname === "/admin/summary" || url.pathname.startsWith("/admin/alerts/")) {
+      // ---------- ADMIN: daily summary (reports.ts) ----------
+      if (url.pathname === "/admin/summary") {
         if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
         const res = await handleReports(request, env, url, json, origin);
         if (res) return res;
