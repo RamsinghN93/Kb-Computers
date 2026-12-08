@@ -99,8 +99,15 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     }
     function renderProductTable(products) {
       if (!products.length) { $("stockTable").textContent="No matching products."; return; }
-      let html=`<table><thead><tr><th>Photo</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
-      for(const p of products){html+=`<tr><td class="u33">${p.image?`<img class="thumb" src="${escapeHtml(API_BASE+p.image)}" alt="" loading="lazy">`:escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small" data-photo="${escapeHtml(p.id)}">${p.image?"Change photo":"Add photo"}</button>${p.image?` <button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove photo</button>`:""} <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
+      const low = products.filter(p => p.stock <= 2);
+      let html = low.length
+        ? `<div class="low-banner">⚠️ ${[
+            low.filter(p => p.stock <= 0).length && `${low.filter(p => p.stock <= 0).length} out of stock`,
+            low.filter(p => p.stock > 0).length && `${low.filter(p => p.stock > 0).length} running low (2 or fewer left)`,
+          ].filter(Boolean).join(", ")}. Reorder list: <a href="/manage?tab=today" target="_top">Today</a>.</div>`
+        : "";
+      html+=`<table><thead><tr><th>Photo</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
+      for(const p of products){html+=`<tr class="${p.stock<=0?"stock-out":p.stock<=2?"stock-low":""}"><td class="u33">${p.image?`<img class="thumb" src="${escapeHtml(API_BASE+p.image)}" alt="" loading="lazy">`:escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock<=0?`<span class="stock-badge out">Out</span>`:p.stock<=2?`<span class="stock-badge low">${p.stock} left</span>`:p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small" data-photo="${escapeHtml(p.id)}">${p.image?"Change photo":"Add photo"}</button>${p.image?` <button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove photo</button>`:""} <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
       html+=`</tbody></table>`; $("stockTable").innerHTML=html;
       $("stockTable").querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>{const p=allProducts.find(x=>x.id===btn.dataset.edit);if(!p)return;editingId=p.id;$("formTitle").textContent="Edit Product";$("pId").value=p.id;$("pId").disabled=true;$("pName").value=p.name;$("pPrice").value=p.price;$("pStock").value=p.stock;$("pIcon").value=p.icon||"";$("pTag").value=p.tag||"";$("iconPreview").textContent=p.icon||"";window.scrollTo({top:0,behavior:"smooth"});});
       $("stockTable").querySelectorAll("[data-photo]").forEach(btn=>btn.onclick=()=>{photoFor=btn.dataset.photo;$("photoInput").value="";$("photoInput").click();});
@@ -138,6 +145,24 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     $("exportCsvBtn").onclick=exportProductsCsv; $("importCsvBtn").onclick=()=>$("csvFile").click();
     $("csvFile").onchange=async()=>{const f=$("csvFile").files[0];if(!f)return;try{const n=await importProductsCsv(f);showMsg($("importMsg"),`Import complete: ${n} product(s) processed.` ,"success");await loadProducts()}catch(e){showMsg($("importMsg"),e.message,"error")}$("csvFile").value=""};
 
+    // WhatsApp update to the customer (one tap; the message is ready, you just press Send)
+    let reviewLink = "";
+    fetch("/shop-info").then(r => (r.ok ? r.json() : {})).then(s => { reviewLink = s.reviewLink || ""; }).catch(() => {});
+    function waLink(r) {
+      const digits = String(r.phone || "").replace(/\D/g, "").slice(-10);
+      if (!/^[6-9]\d{9}$/.test(digits)) return "";
+      const track = location.origin + "/?track=" + encodeURIComponent(r.id);
+      const hi = `Hello ${r.name || ""}, this is KB Computers.`;
+      const msg = {
+        "Ready for Pickup": `${hi}\nGood news! Your ${r.device} is repaired and *ready for pickup*.\nRepair ID: ${r.id}\nPlease bring this ID when you come. Status and bill: ${track}`,
+        "Completed": `${hi}\nThank you for choosing us for your ${r.device} repair (ID ${r.id}).` + (reviewLink ? `\nIf you're happy with our service, please rate us on Google: ${reviewLink}` : ""),
+        "In Progress": `${hi}\nYour ${r.device} repair (ID ${r.id}) is in progress. Track it here: ${track}`,
+        "Awaiting Accessories": `${hi}\nWe're waiting for parts for your ${r.device} (repair ID ${r.id}). We'll update you soon. Track it here: ${track}`,
+        "Cancelled": `${hi}\nYour repair ${r.id} (${r.device}) has been cancelled. Please contact us for details.`,
+      }[r.status] || `${hi}\nRepair ID ${r.id}. Track it here: ${track}`;
+      return "https://wa.me/91" + digits + "?text=" + encodeURIComponent(msg);
+    }
+
     // REPAIRS
     async function loadRepairs() {
       try {
@@ -174,7 +199,8 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
                 <option value="Cancelled">Cancelled</option>
               </select>
             </td>
-            <td><a class="btn-link" href="/manage?tab=billing&amp;repair=${encodeURIComponent(r.id)}" target="_top">Bill</a> <button class="small secondary" data-jobcard="${escapeHtml(r.id)}">Job card</button></td>
+            <td><a class="btn-link" href="/manage?tab=billing&amp;repair=${encodeURIComponent(r.id)}" target="_top">Bill</a> <button class="small secondary" data-jobcard="${escapeHtml(r.id)}">Job card</button>
+              ${waLink(r) ? `<a class="small wa-btn" href="${escapeHtml(waLink(r))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</td>
           </tr>`;
         }
         html += `</tbody></table>`;
@@ -201,8 +227,9 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
                 method: "POST",
                 body: JSON.stringify({ id: sel.dataset.id, status: sel.value, reason: reason })
               });
-              showMsg($("repairMsg"), "Status updated", "success");
-              setTimeout(() => hideMsg($("repairMsg")), 2000);
+              showMsg($("repairMsg"), "Status updated" + (sel.value === "Ready for Pickup" || sel.value === "Completed"
+                ? '. Tap "WhatsApp" on the row to message the customer.' : ""), "success");
+              setTimeout(() => hideMsg($("repairMsg")), 6000);
               loadRepairs();
             } catch (e) {
               showMsg($("repairMsg"), e.message, "error");

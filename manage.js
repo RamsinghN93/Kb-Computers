@@ -20,6 +20,7 @@ if (location.hostname.endsWith("github.io")) {
   "use strict";
   const TABS = {
     admin: [
+      { id: "today", label: "Today", src: "/admin-today" },
       { id: "products", label: "Products & Repairs", src: "/admin" },
       { id: "orders", label: "Orders", src: "/admin-orders" },
       { id: "billing", label: "Billing", src: "/admin-billing" },

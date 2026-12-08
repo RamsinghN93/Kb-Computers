@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://kb-computers-api.nramsingh93.workers.dev; font-src 'self'; connect-src 'self' https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>KB Computers · Today</title>
+<link rel="stylesheet" href="admin-today.css">
+</head>
+<body>
+<header>
+  <div><h1>KB Computers · Today</h1><small id="dayLabel">Sales summary for the day</small></div>
+  <div class="row">
+    <input type="date" id="day" aria-label="Choose a date">
+    <button class="btn btn-outline btn-sm" id="refreshBtn" type="button">Refresh</button>
+    <button class="btn btn-outline btn-sm" id="printBtn" type="button">Print</button>
+  </div>
+</header>
+
+<main>
+  <div class="msg" id="msg" role="alert"></div>
+
+  <section class="hero">
+    <div><span>Total billed</span><b id="total">–</b></div>
+    <div><span>GST collected</span><b id="gstTotal">–</b></div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><span>Counter sales</span><b id="counterAmt">–</b><small id="counterCnt"></small></div>
+    <div class="stat"><span>Online order bills</span><b id="orderAmt">–</b><small id="orderCnt"></small></div>
+    <div class="stat"><span>Repair bills</span><b id="repairAmt">–</b><small id="repairCnt"></small></div>
+    <div class="stat"><span>New website orders</span><b id="webCnt">–</b><small id="webDetail"></small></div>
+    <div class="stat"><span>Repairs</span><b id="repNew">–</b><small id="repDetail"></small></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>By payment type</h2>
+      <table class="kv" id="modeTable"></table>
+      <p class="note" id="settledNote"></p>
+    </section>
+    <section class="card">
+      <h2>GST (for your accountant)</h2>
+      <table class="kv" id="gstTable"></table>
+      <p class="note" id="cancelNote"></p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Waiting for you now</h2>
+    <div class="todo" id="todo"></div>
+  </section>
+
+  <section class="card">
+    <h2>Reorder list <small>(2 or fewer left)</small></h2>
+    <div id="lowStock"></div>
+  </section>
+
+  <section class="card no-print" id="alertsCard">
+    <h2>📱 Alerts on your WhatsApp</h2>
+    <p class="note">Get a message for every new order, payment and repair, plus this summary at about 9 PM every day.</p>
+    <div id="alertsBody"><p class="note">Checking…</p></div>
+  </section>
+</main>
+<script src="screen-guard.js"></script>
+<script src="admin-today.js"></script>
+</body>
+</html>

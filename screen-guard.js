@@ -4,7 +4,7 @@
 // - Lets a screen tell /manage that the login has expired.
 (function () {
   "use strict";
-  const TAB = { "/admin": "products", "/admin-orders": "orders", "/admin-billing": "billing", "/staff": "staff" };
+  const TAB = { "/admin-today": "today", "/admin": "products", "/admin-orders": "orders", "/admin-billing": "billing", "/staff": "staff" };
 
   if (window.top === window.self) {
     const tab = TAB[location.pathname.replace(/\.html$/, "")] || "";

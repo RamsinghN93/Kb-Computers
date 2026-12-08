@@ -644,6 +644,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
         $("shopAddr").textContent = place + (s.state ? ", " + s.state : "");
         $("shopMap").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([s.name, place].filter(Boolean).join(", "));
       }
+      if (s.mapsLink) $("shopMap").href = s.mapsLink;
+      if (s.reviewLink) { $("shopReview").href = s.reviewLink; $("shopReview").classList.remove("hidden"); }
       if (s.hours) $("shopHours").textContent = s.hours;
       if (s.phone) {
         $("shopPhone").textContent = s.phone;

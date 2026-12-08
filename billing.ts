@@ -149,7 +149,7 @@ export function amountInWords(paise: number): string {
 export const SETTING_KEYS = [
   "shop_name", "legal_name", "gstin", "address", "city", "pin", "phone", "email",
   "invoice_prefix", "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac",
-  "delivery_sac", "terms", "hours", "whatsapp",
+  "delivery_sac", "terms", "hours", "whatsapp", "review_link", "maps_link",
 ] as const;
 type Settings = Record<(typeof SETTING_KEYS)[number], string>;
 
@@ -160,7 +160,22 @@ const DEFAULT_SETTINGS: Settings = {
   terms: "Goods once sold will not be taken back. Warranty as per manufacturer. Subject to Rajapalayam jurisdiction.",
   hours: "Mon–Sat, 9:30 AM – 8:30 PM · Sun by appointment",
   whatsapp: "919843162978",
+  review_link: "", maps_link: "",
 };
+
+/** Only real Google review / Maps links are accepted for the website buttons. */
+function googleLink(raw: string): string | null {
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    const okHost = ["g.page", "goo.gl", "maps.app.goo.gl", "g.co", "google.com", "www.google.com", "maps.google.com", "search.google.com"]
+      .includes(host) || /^(www\.)?google\.co\.in$/.test(host);
+    return u.protocol === "https:" && okHost && !u.username && !u.password ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 async function loadSettings(env: BillingEnv): Promise<Settings> {
   const { results } = await env.DB.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
@@ -182,6 +197,7 @@ export async function publicShopInfo(env: BillingEnv) {
   return {
     name: s.shop_name || s.legal_name, legalName: s.legal_name, address: s.address, city: s.city, pin: s.pin,
     phone: s.phone, hours: s.hours, whatsapp: s.whatsapp, gstin: validGstin(s.gstin) ? s.gstin : "",
+    reviewLink: googleLink(s.review_link) || "", mapsLink: googleLink(s.maps_link) || "",
     state: STATES[s.gstin.slice(0, 2)] || "Tamil Nadu",
   };
 }
@@ -286,7 +302,7 @@ export async function handleBilling(
     let body: any;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
     const s = await loadSettings(env);
-    const limits: Record<string, number> = { address: 200, terms: 300, email: 100, hours: 120 };
+    const limits: Record<string, number> = { address: 200, terms: 300, email: 100, hours: 120, review_link: 200, maps_link: 200 };
     for (const k of SETTING_KEYS) if (k in (body ?? {})) (s as any)[k] = deps.cleanText(body[k], limits[k] ?? 80);
     s.gstin = s.gstin.toUpperCase();
     s.invoice_prefix = s.invoice_prefix.toUpperCase();
@@ -301,6 +317,13 @@ export async function handleBilling(
     s.whatsapp = s.whatsapp.replace(/\D/g, "");
     if (/^\d{10}$/.test(s.whatsapp)) s.whatsapp = "91" + s.whatsapp;
     if (s.whatsapp && !/^\d{11,13}$/.test(s.whatsapp)) return json({ error: "WhatsApp number: 10-digit mobile" }, 400, origin);
+    for (const k of ["review_link", "maps_link"] as const) {
+      const link = googleLink(s[k].trim());
+      if (link === null) return json({ error: k === "review_link"
+        ? "Google review link must be the https link copied from your Google Business profile"
+        : "Map link must be the https link from Google Maps → Share" }, 400, origin);
+      s[k] = link;
+    }
     await env.DB.batch(
       SETTING_KEYS.map((k) =>
         env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(k, s[k])
@@ -411,66 +434,9 @@ export async function handleBilling(
       if (dup) return json({ error: `Already invoiced as ${dup.id}`, invoiceId: dup.id }, 409, origin);
     }
 
-    const interState = cust.state !== shopState;
-    // An online order's prices are what the customer actually paid, so they always include GST.
-    const inclusive = type === "order" ? true : s.prices_include_gst === "1";
-    const calc = computeInvoice(lines, { pricesIncludeGst: inclusive, interState });
-    if (calc.totals.grandPaise <= 0 && lines.every((l) => l.unitPaise === 0))
-      return json({ error: "Enter the prices before saving the bill" }, 400, origin);
-
-    const now = new Date();
-    const fy = financialYear(now);
-    const token = crypto.randomUUID();
-    const seller = {
-      name: s.legal_name || s.shop_name, shopName: s.shop_name, gstin: s.gstin, address: s.address,
-      city: s.city, pin: s.pin, phone: s.phone, email: s.email, stateCode: shopState, state: STATES[shopState],
-    };
-    const stmts: D1PreparedStatement[] = [
-      env.DB.prepare(
-        "INSERT INTO invoice_counter (fy, last) VALUES (?, 1) ON CONFLICT(fy) DO UPDATE SET last = last + 1"
-      ).bind(fy),
-    ];
-    if (deductStock) {
-      for (const l of calc.lines) {
-        if (!l.productId) continue;
-        // The CHECK (stock >= 0) constraint makes the whole bill fail if stock ran out meanwhile.
-        stmts.push(env.DB.prepare("UPDATE products SET stock = stock - ? WHERE id = ?").bind(l.qty, l.productId));
-      }
-    }
-    stmts.push(
-      env.DB.prepare(
-        `INSERT INTO invoices (id, fy, seq, type, ref_id, created, customer, seller, lines, totals,
-           inter_state, prices_include_gst, payment_mode, notes, status, stock_deducted, token)
-         VALUES (
-           ? || '/' || ? || '/' || printf('%04d', (SELECT last FROM invoice_counter WHERE fy = ?)),
-           ?, (SELECT last FROM invoice_counter WHERE fy = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?)`
-      ).bind(
-        s.invoice_prefix, fy, fy, fy, fy, type, refId, now.toISOString(),
-        JSON.stringify(cust), JSON.stringify(seller), JSON.stringify(calc.lines), JSON.stringify(calc.totals),
-        interState ? 1 : 0, inclusive ? 1 : 0, mode, notes, deductStock ? 1 : 0, token
-      )
-    );
-    // Remember HSN / GST rate per product for next time.
-    for (const l of calc.lines) {
-      if (!l.productId) continue;
-      stmts.push(
-        env.DB.prepare(
-          `INSERT INTO product_tax (product_id, hsn, gst_rate) VALUES (?, ?, ?)
-           ON CONFLICT(product_id) DO UPDATE SET hsn = excluded.hsn, gst_rate = excluded.gst_rate`
-        ).bind(l.productId, l.hsn, l.gstRate)
-      );
-    }
-    try {
-      await env.DB.batch(stmts);
-    } catch (err: any) {
-      const msg = String(err?.message || err);
-      if (/CHECK|constraint/i.test(msg) && !/UNIQUE/i.test(msg))
-        return json({ error: "Not enough stock for one of the items. Refresh and try again." }, 409, origin);
-      if (/UNIQUE/i.test(msg)) return json({ error: "This order or repair was just invoiced. Refresh the list." }, 409, origin);
-      throw err;
-    }
-    const inv = await env.DB.prepare("SELECT id FROM invoices WHERE token = ?").bind(token).first<{ id: string }>();
-    return json({ success: true, id: inv?.id }, 201, origin);
+    const issued = await issueInvoice(env, s, { type, refId, lines, cust, mode, notes, deductStock });
+    if (!issued.ok) return json({ error: issued.error }, issued.status, origin);
+    return json({ success: true, id: issued.id }, 201, origin);
   }
 
   // List bills (with totals for the period)
@@ -548,6 +514,111 @@ export async function handleBilling(
   }
 
   return null;
+}
+
+type IssueArgs = { type: string; refId: string; lines: LineInput[]; cust: any; mode: string; notes: string; deductStock: boolean };
+type IssueResult = { ok: true; id: string } | { ok: false; status: number; error: string };
+
+/** Number and save one GST bill (shared by the Billing screen and automatic order bills). */
+async function issueInvoice(env: BillingEnv, s: Settings, a: IssueArgs): Promise<IssueResult> {
+  const { type, refId, lines, cust, mode, notes, deductStock } = a;
+  const shopState = s.gstin.slice(0, 2);
+    const interState = cust.state !== shopState;
+    // An online order's prices are what the customer actually paid, so they always include GST.
+    const inclusive = type === "order" ? true : s.prices_include_gst === "1";
+    const calc = computeInvoice(lines, { pricesIncludeGst: inclusive, interState });
+    if (calc.totals.grandPaise <= 0 && lines.every((l) => l.unitPaise === 0))
+      return { ok: false, status: 400, error: "Enter the prices before saving the bill" };
+
+    const now = new Date();
+    const fy = financialYear(now);
+    const token = crypto.randomUUID();
+    const seller = {
+      name: s.legal_name || s.shop_name, shopName: s.shop_name, gstin: s.gstin, address: s.address,
+      city: s.city, pin: s.pin, phone: s.phone, email: s.email, stateCode: shopState, state: STATES[shopState],
+    };
+    const stmts: D1PreparedStatement[] = [
+      env.DB.prepare(
+        "INSERT INTO invoice_counter (fy, last) VALUES (?, 1) ON CONFLICT(fy) DO UPDATE SET last = last + 1"
+      ).bind(fy),
+    ];
+    if (deductStock) {
+      for (const l of calc.lines) {
+        if (!l.productId) continue;
+        // The CHECK (stock >= 0) constraint makes the whole bill fail if stock ran out meanwhile.
+        stmts.push(env.DB.prepare("UPDATE products SET stock = stock - ? WHERE id = ?").bind(l.qty, l.productId));
+      }
+    }
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO invoices (id, fy, seq, type, ref_id, created, customer, seller, lines, totals,
+           inter_state, prices_include_gst, payment_mode, notes, status, stock_deducted, token)
+         VALUES (
+           ? || '/' || ? || '/' || printf('%04d', (SELECT last FROM invoice_counter WHERE fy = ?)),
+           ?, (SELECT last FROM invoice_counter WHERE fy = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?)`
+      ).bind(
+        s.invoice_prefix, fy, fy, fy, fy, type, refId, now.toISOString(),
+        JSON.stringify(cust), JSON.stringify(seller), JSON.stringify(calc.lines), JSON.stringify(calc.totals),
+        interState ? 1 : 0, inclusive ? 1 : 0, mode, notes, deductStock ? 1 : 0, token
+      )
+    );
+    // Remember HSN / GST rate per product for next time.
+    for (const l of calc.lines) {
+      if (!l.productId) continue;
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO product_tax (product_id, hsn, gst_rate) VALUES (?, ?, ?)
+           ON CONFLICT(product_id) DO UPDATE SET hsn = excluded.hsn, gst_rate = excluded.gst_rate`
+        ).bind(l.productId, l.hsn, l.gstRate)
+      );
+    }
+    try {
+      await env.DB.batch(stmts);
+    } catch (err: any) {
+      const msg = String(err?.message || err);
+      if (/CHECK|constraint/i.test(msg) && !/UNIQUE/i.test(msg))
+        return { ok: false, status: 409, error: "Not enough stock for one of the items. Refresh and try again." };
+      if (/UNIQUE/i.test(msg)) return { ok: false, status: 409, error: "This order or repair was just invoiced. Refresh the list." };
+      throw err;
+    }
+    const inv = await env.DB.prepare("SELECT id FROM invoices WHERE token = ?").bind(token).first<{ id: string }>();
+    return inv ? { ok: true, id: inv.id } : { ok: false, status: 500, error: "Bill could not be saved" };
+}
+
+/**
+ * Make the GST bill for an online order automatically: when the payment is confirmed
+ * (online / UPI), or when a cash order is packed or made ready. Does nothing if the order
+ * already has a bill. Never throws: a problem is returned so the caller can show it.
+ */
+export async function autoInvoiceOrder(env: BillingEnv, deps: Deps, orderId: string): Promise<{ id?: string; error?: string }> {
+  try {
+    const existing = await env.DB.prepare("SELECT id FROM invoices WHERE type = 'order' AND ref_id = ? AND status = 'issued'")
+      .bind(orderId).first<{ id: string }>();
+    if (existing) return { id: existing.id };
+    const s = await loadSettings(env);
+    const problem = settingsProblem(s);
+    if (problem) return { error: problem };
+    const o = await env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(orderId).first<any>();
+    if (!o) return { error: "Order not found" };
+    if (["created", "awaiting_payment", "cancelled", "paid_stock_issue"].includes(o.status))
+      return { error: "This order isn't confirmed yet" };
+    const src = await orderSource(env, o, s);
+    const parsed = parseLines(src.lines, deps, s);
+    if (!parsed.ok) return { error: parsed.error };
+    const pc = parseCustomer(src.customer, deps, s.gstin.slice(0, 2));
+    if ("error" in pc) return { error: pc.error };
+    const r = await issueInvoice(env, s, {
+      type: "order", refId: o.id, lines: parsed.lines, cust: pc.c, mode: src.paymentMode, notes: "", deductStock: false,
+    });
+    if (r.ok) return { id: r.id };
+    // Someone (or another request) billed it at the same moment: use that bill.
+    const again = await env.DB.prepare("SELECT id FROM invoices WHERE type = 'order' AND ref_id = ? AND status = 'issued'")
+      .bind(orderId).first<{ id: string }>();
+    return again ? { id: again.id } : { error: r.error };
+  } catch (err) {
+    console.error("Automatic bill failed", orderId, err);
+    return { error: "Automatic bill failed. Make it from Billing." };
+  }
 }
 
 /** Bill lines and customer for an online order. Prices are as charged on the shop. */

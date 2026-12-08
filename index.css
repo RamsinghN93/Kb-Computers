@@ -242,3 +242,5 @@ footer .copy { border-top: 1px solid #1e293b; margin-top: 36px; padding-top: 18p
 .city-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .city-opt { border: 1px solid var(--line); background: #fff; color: var(--ink, #0f172a); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: .88rem; cursor: pointer; }
 .city-opt:hover, .city-opt:focus { border-color: var(--brand, #1d4ed8); color: var(--brand, #1d4ed8); outline: none; }
+
+.visit-btns { display: flex; flex-wrap: wrap; gap: 8px; }

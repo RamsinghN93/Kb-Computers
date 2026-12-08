@@ -59,7 +59,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
 
   // ===== Settings =====
   const SKEYS = ["shop_name", "legal_name", "gstin", "address", "city", "pin", "phone", "email", "invoice_prefix",
-    "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac", "delivery_sac", "terms", "hours", "whatsapp"];
+    "prices_include_gst", "default_gst_rate", "default_hsn", "service_sac", "delivery_sac", "terms", "hours", "whatsapp", "review_link", "maps_link"];
   async function loadSettings() {
     const d = await api("/admin/billing/settings");
     settings = d.settings; states = d.states; rates = d.rates;

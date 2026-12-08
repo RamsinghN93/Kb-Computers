@@ -109,11 +109,20 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     }).join("");
   }
 
+  function showMsg(text, good) {
+    $("actionMsg").textContent = text;
+    $("actionMsg").classList.toggle("good", !!good);
+  }
+
   async function setStatus(id, status, extra = {}) {
-    $("actionMsg").textContent = "";
+    showMsg("", false);
     try {
-      await api("/admin/order/status", { method: "POST", body: JSON.stringify({ id, status, ...extra }) });
+      const r = await api("/admin/order/status", { method: "POST", body: JSON.stringify({ id, status, ...extra }) });
       await loadOrders();
+      if (r.invoiceId && (status === "paid" || status === "packed" || status === "ready"))
+        showMsg(`${id}: bill ${r.invoiceId} is ready. Tap "Invoice" to print it and put it in the box.`, true);
+      else if (r.invoiceError && status !== "cancelled")
+        showMsg(`${id}: updated, but no bill was made automatically: ${r.invoiceError}`, false);
     } catch (e) {
       $("actionMsg").textContent = "Could not update " + id + ": " + e.message;
     }

@@ -35,3 +35,5 @@ td small { color: var(--muted); }
 .msg { margin: 10px 0; color: var(--red); min-height: 1.2em; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 a.btn { text-decoration: none; display: inline-block; }
+
+.msg.good { color: #15803d; }

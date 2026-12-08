@@ -1,4 +1,5 @@
-import { handleBilling, publicShopInfo, customerInvoice } from "./billing";
+import { handleBilling, publicShopInfo, customerInvoice, autoInvoiceOrder } from "./billing";
+import { handleReports, notify, itemsText, eveningDigest } from "./reports";
 ﻿/**
  * KB Computers – Cloudflare Worker + D1
  * Hardened: secrets via env, input sanitization, CORS lockdown,
@@ -247,7 +248,7 @@ function isStaffPage(path: string): boolean {
 
 /** Admin/staff screens shown as tabs inside /manage may be framed by this site only. */
 function isFramedScreen(path: string): boolean {
-  return /^\/(admin|admin-orders|admin-billing|staff)(\.html)?$/.test(path);
+  return /^\/(admin|admin-orders|admin-billing|admin-today|staff)(\.html)?$/.test(path);
 }
 
 /** Adds the security headers to a website file served from [assets]. */
@@ -673,8 +674,14 @@ async function finalizePaidOrder(env: Env, rzpOrderId: string, paymentId: string
       .run();
     return { result: "stock_issue", orderId: order.id };
   }
+  // The GST bill is ready as soon as the payment is confirmed, before packing.
+  await autoInvoiceOrder(env, billDeps(), order.id);
+  await notify(env, `💳 PAID ONLINE · ${rupeesText(order.amount)}\nOrder ${order.id}\n${itemsText(order.items)}\nPack it: open Shop manager → Orders.`);
   return { result: "paid", orderId: order.id };
 }
+
+const billDeps = () => ({ json, cleanText, cleanPhone, validIndianMobile });
+const rupeesText = (paise: number) => "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 
 /**
@@ -705,6 +712,7 @@ async function cancelStaleUpiOrders(env: Env): Promise<number> {
 export default {
   async scheduled(_event: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(cancelStaleUpiOrders(env));
+    ctx.waitUntil(eveningDigest(env));
   },
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -778,7 +786,7 @@ export default {
     const sess = await readSession(request, env);
     if (sess && (request.method !== "POST" || fromOwnSite(request))) sessions.set(request, sess);
 
-    const res = await route(request, env);
+    const res = await route(request, env, ctx);
 
     // Count wrong admin/staff passwords so they can't be guessed endlessly.
     if (authFailKey && res.status === 401) {
@@ -788,7 +796,7 @@ export default {
   },
 };
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   {
     const origin = request.headers.get("Origin");
     const url = new URL(request.url);
@@ -933,6 +941,7 @@ async function route(request: Request, env: Env): Promise<Response> {
         )
           .bind(id, name, phone, device, priority, problem, created)
           .run();
+        ctx.waitUntil(notify(env, `🔧 NEW REPAIR${priority === "Urgent" ? " · URGENT" : ""}\n${id} · ${name}\n${device}: ${problem.slice(0, 200)}`));
 
         return json(
           {
@@ -1408,6 +1417,12 @@ async function route(request: Request, env: Env): Promise<Response> {
           return json({ error: "Some items just sold out. Please update your order." }, 409, origin);
         }
 
+        ctx.waitUntil(notify(env,
+          (method === "upi" ? "🛒 NEW ORDER · waiting for UPI payment" : "🛒 NEW ORDER · " + (del.d.type === "delivery" ? "cash on delivery" : "pay at shop")) +
+          ` · ${rupeesText(total * 100)}\nOrder ${orderId} · ${cust.c.name}` +
+          (del.d.type === "delivery" ? ` · delivery to ${del.d.city}` : " · pickup at shop") +
+          `\n${itemsText(JSON.stringify(built.lines))}`));
+
         if (method === "upi" && upi) {
           return json(
             {
@@ -1545,6 +1560,7 @@ async function route(request: Request, env: Env): Promise<Response> {
           await recordIdFail(env, id);
           return json({ error: "No unpaid UPI order found for that ID and mobile" }, 404, origin);
         }
+        ctx.waitUntil(notify(env, `💰 UPI PAYMENT SENT by customer\nOrder ${id} · UTR ${utr}\nCheck your bank / UPI app, then tap "Mark UPI paid" in Orders.`));
         return json({ success: true, message: "Thanks! We'll confirm your payment shortly." }, 200, origin);
       }
 
@@ -1614,6 +1630,11 @@ async function route(request: Request, env: Env): Promise<Response> {
         const consignmentNo = cleanText(body?.consignmentNo, 60);
         if (status === "shipped" && (!courier || consignmentNo.length < 3))
           return json({ error: "Courier name and consignment number are required" }, 400, origin);
+        // Bill before packing: paid orders already have one; cash orders get theirs here.
+        const withBill = async () => {
+          const inv = await autoInvoiceOrder(env, billDeps(), id);
+          return json({ success: true, id, status, invoiceId: inv.id || "", invoiceError: inv.error || "" }, 200, origin);
+        };
 
         if (status === "paid") {
           // Admin confirms a direct UPI payment after checking the bank app.
@@ -1625,7 +1646,7 @@ async function route(request: Request, env: Env): Promise<Response> {
             .run();
           if (r.meta.changes === 0)
             return json({ error: "Only UPI orders awaiting payment can be marked paid" }, 409, origin);
-          return json({ success: true, id, status }, 200, origin);
+          return withBill();
         }
 
         if (status === "cancelled") {
@@ -1646,6 +1667,11 @@ async function route(request: Request, env: Env): Promise<Response> {
               lines.map((l) => env.DB.prepare("UPDATE products SET stock = stock + ? WHERE id = ?").bind(l.qty, l.id))
             );
           }
+          // Its automatic bill is cancelled too (the number stays, marked CANCELLED, as GST requires).
+          await env.DB.prepare(
+            `UPDATE invoices SET status = 'cancelled', cancel_reason = 'Order cancelled', cancelled_at = ?
+             WHERE type = 'order' AND ref_id = ? AND status = 'issued'`
+          ).bind(new Date().toISOString(), id).run();
           return json({ success: true, id, status, restocked: true }, 200, origin);
         }
         const r = await env.DB.prepare(
@@ -1658,7 +1684,14 @@ async function route(request: Request, env: Env): Promise<Response> {
           .run();
         if (r.meta.changes === 0)
           return json({ error: "Order not found or cannot be changed" }, 404, origin);
-        return json({ success: true, id, status }, 200, origin);
+        return withBill();
+      }
+
+      // ---------- ADMIN: daily summary + phone alerts (reports.ts) ----------
+      if (url.pathname === "/admin/summary" || url.pathname.startsWith("/admin/alerts/")) {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        const res = await handleReports(request, env, url, json, origin);
+        if (res) return res;
       }
 
       // ---------- ADMIN: GST billing (billing.ts) ----------
