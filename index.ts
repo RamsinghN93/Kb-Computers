@@ -164,6 +164,24 @@ function withImageUrls(rows: any[]): any[] {
   }));
 }
 
+/** Extra photos (slots 2–4) for the product page gallery; the main photo stays in product_images. */
+const MAX_PHOTOS = 4;
+async function withPhotos(env: Env, rows: any[]): Promise<any[]> {
+  const list = withImageUrls(rows);
+  const { results } = await env.DB.prepare("SELECT product_id, slot, updated_at FROM product_photos ORDER BY slot")
+    .all<{ product_id: string; slot: number; updated_at: string }>();
+  const extra = new Map<string, { slot: number; url: string }[]>();
+  for (const r of results ?? []) {
+    const url = `/images/${encodeURIComponent(r.product_id)}?slot=${r.slot}&v=${(Date.parse(r.updated_at) || 0).toString(36)}`;
+    extra.set(r.product_id, [...(extra.get(r.product_id) || []), { slot: r.slot, url }]);
+  }
+  return list.map((p) => ({
+    ...p,
+    // photos[i] = { slot, url }; slot 1 is the main photo.
+    photos: [...(p.image ? [{ slot: 1, url: p.image }] : []), ...(extra.get(p.id) || [])],
+  }));
+}
+
 const PRODUCTS_WITH_IMAGES_SQL = `SELECT p.id, p.name, p.price, p.icon, p.tag, p.stock,
      p.category, p.brand, p.mrp, p.description, p.specs, p.warranty, pi.updated_at AS img_at
    FROM products p LEFT JOIN product_images pi ON pi.product_id = p.id ORDER BY p.id`;
@@ -195,6 +213,18 @@ async function ensureCatalog(env: Env): Promise<void> {
       if (!/duplicate column/i.test(String((err as any)?.message || err))) throw err;
     }
   }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS product_photos (
+       product_id TEXT NOT NULL,
+       slot INTEGER NOT NULL CHECK (slot BETWEEN 2 AND 4),
+       mime TEXT NOT NULL,
+       data TEXT NOT NULL,
+       bytes INTEGER NOT NULL,
+       updated_at TEXT NOT NULL,
+       updated_by TEXT NOT NULL DEFAULT '',
+       PRIMARY KEY (product_id, slot)
+     )`
+  ).run();
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS stock_alerts (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -281,7 +311,8 @@ const PAGE_HEADERS: Record<string, string> = {
 };
 
 function isWebsitePath(path: string): boolean {
-  return path === "/" || /^\/[a-z0-9-]+(\.html|\.js|\.css)?$/.test(path);
+  return path === "/" || /^\/[a-z0-9-]+(\.html|\.js|\.css)?$/.test(path) ||
+    /^\/(manifest\.webmanifest|icon-(192|512|maskable)\.png|apple-touch-icon\.png)$/.test(path);
 }
 
 function isStaffPage(path: string): boolean {
@@ -361,7 +392,7 @@ const RULE_ID_FAIL: LimitRule = { bucket: "idfail", limit: 5, windowSec: 3600 };
 const RULE_AUTH_FAIL: LimitRule = { bucket: "authfail", limit: 10, windowSec: 900 }; // 10 wrong passwords / 15 min
 
 function limitRuleFor(method: string, path: string): LimitRule | null {
-  if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref" || path === "/invoices/mine") return RULE_TRACK;
+  if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref" || path === "/invoices/mine" || path === "/offers/check") return RULE_TRACK;
   if (method === "POST" && ["/repairs", "/orders", "/payments/order", "/stock/reserve"].includes(path))
     return RULE_CREATE;
   if (method === "POST" && path === "/stock/notify") return RULE_CREATE;
@@ -635,6 +666,63 @@ function deliveryFee(type: "pickup" | "delivery", subtotal: number): number {
   return subtotal >= FREE_DELIVERY_ABOVE ? 0 : DELIVERY_FEE;
 }
 
+// ---------- Offer codes ----------
+let offersReady = false;
+async function ensureOffers(env: Env): Promise<void> {
+  if (offersReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS offers (
+       code TEXT PRIMARY KEY,
+       percent INTEGER NOT NULL CHECK (percent BETWEEN 1 AND 90),
+       max_off INTEGER NOT NULL DEFAULT 0,      -- rupees; 0 = no cap
+       min_order INTEGER NOT NULL DEFAULT 0,    -- rupees (items total)
+       max_uses INTEGER NOT NULL DEFAULT 0,     -- 0 = unlimited
+       used INTEGER NOT NULL DEFAULT 0,
+       expires TEXT NOT NULL DEFAULT '',        -- YYYY-MM-DD (last valid day, India time) or ''
+       active INTEGER NOT NULL DEFAULT 1,
+       created TEXT NOT NULL
+     )`
+  ).run();
+  const { results } = await env.DB.prepare("PRAGMA table_info(orders)").all<{ name: string }>();
+  const have = new Set((results ?? []).map((c) => c.name));
+  for (const [col, type] of [["coupon_code", "TEXT DEFAULT ''"], ["discount", "INTEGER DEFAULT 0"]]) {
+    if (have.has(col)) continue;
+    try {
+      await env.DB.prepare(`ALTER TABLE orders ADD COLUMN ${col} ${type}`).run();
+    } catch (err) {
+      if (!/duplicate column/i.test(String((err as any)?.message || err))) throw err;
+    }
+  }
+  offersReady = true;
+}
+
+const istToday = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+const normCode = (v: unknown) => String(v ?? "").trim().toUpperCase();
+
+type OfferResult = { ok: true; code: string; percent: number; discount: number } | { ok: false; error: string };
+/** Works out an offer code's discount (whole rupees) on the items total. The browser never decides this. */
+async function evaluateOffer(env: Env, raw: unknown, subtotal: number): Promise<OfferResult> {
+  const code = normCode(raw);
+  if (!/^[A-Z0-9]{3,20}$/.test(code)) return { ok: false, error: "This offer code isn't valid" };
+  await ensureOffers(env);
+  const o = await env.DB.prepare("SELECT * FROM offers WHERE code = ?").bind(code).first<any>();
+  if (!o || !o.active) return { ok: false, error: "This offer code isn't valid" };
+  if (o.expires && o.expires < istToday()) return { ok: false, error: "This offer has ended" };
+  if (o.max_uses > 0 && o.used >= o.max_uses) return { ok: false, error: "This offer has been fully used" };
+  if (subtotal < o.min_order) return { ok: false, error: `This offer needs items worth ₹${Number(o.min_order).toLocaleString("en-IN")} or more` };
+  let discount = Math.floor((subtotal * o.percent) / 100);
+  if (o.max_off > 0) discount = Math.min(discount, o.max_off);
+  if (discount < 1) return { ok: false, error: "This offer doesn't apply to this order" };
+  return { ok: true, code, percent: o.percent, discount };
+}
+
+/** Offer requested with an order: none, or a valid one (the order is refused if the code fails). */
+async function offerForOrder(env: Env, body: any, subtotal: number): Promise<{ ok: true; code: string; discount: number } | { ok: false; error: string }> {
+  if (!normCode(body?.couponCode)) return { ok: true, code: "", discount: 0 };
+  const r = await evaluateOffer(env, body.couponCode, subtotal);
+  return r.ok ? { ok: true, code: r.code, discount: r.discount } : r;
+}
+
 function parsePaymentMethod(body: any): "online" | "cash" | "upi" | null {
   const m = body?.paymentMethod;
   return PAYMENT_METHODS.includes(m) ? m : null;
@@ -790,11 +878,20 @@ export default {
       return withSecurityHeaders(json({ error: "Method not allowed" }, 405, origin));
 
     // Website pages and files. Anything that isn't a file falls through to the API below.
-    // Only page addresses and .html/.js/.css files are ever served, so the Worker code,
+    // Only page addresses, .html/.js/.css files and the app icons/manifest are ever served, so the Worker code,
     // wrangler.toml, schema.sql and notes stay private even if .assetsignore is missing.
     if ((request.method === "GET" || request.method === "HEAD") && env.ASSETS && isWebsitePath(path)) {
       const asset = await env.ASSETS.fetch(request);
-      if (asset.status !== 404) return withPageHeaders(asset, path);
+      if (asset.status !== 404) {
+        // App-install files: make sure phones read them as the right type (pages send nosniff).
+        const appType = path.endsWith(".png") ? "image/png" : path.endsWith(".webmanifest") ? "application/manifest+json" : "";
+        if (appType) {
+          const res = new Response(asset.body, asset);
+          res.headers.set("Content-Type", appType);
+          return withPageHeaders(res, path);
+        }
+        return withPageHeaders(asset, path);
+      }
     }
 
     // Rate limiting. If D1 has a problem we let the request through rather than take the shop down.
@@ -853,18 +950,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (request.method === "GET" && url.pathname === "/products") {
         await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
-        return json(withImageUrls(results ?? []), 200, origin);
+        return json(await withPhotos(env, results ?? []), 200, origin);
       }
 
       // ---------- PUBLIC: product photo ----------
       if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/images/")) {
         let id = "";
         try { id = cleanText(decodeURIComponent(url.pathname.slice(8)), 40); } catch { id = ""; }
-        const row = id
-          ? await env.DB.prepare("SELECT mime, data FROM product_images WHERE product_id = ?")
-              .bind(id)
-              .first<{ mime: string; data: string }>()
-          : null;
+        const slot = Number(url.searchParams.get("slot") || 1);
+        if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PHOTOS) return json({ error: "Not found" }, 404, origin);
+        if (slot > 1) await ensureCatalog(env);
+        const row = !id
+          ? null
+          : slot === 1
+            ? await env.DB.prepare("SELECT mime, data FROM product_images WHERE product_id = ?").bind(id).first<{ mime: string; data: string }>()
+            : await env.DB.prepare("SELECT mime, data FROM product_photos WHERE product_id = ? AND slot = ?").bind(id, slot).first<{ mime: string; data: string }>();
         if (!row) return json({ error: "Not found" }, 404, origin);
         const bin = atob(row.data);
         const bytes = new Uint8Array(bin.length);
@@ -1181,7 +1281,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           return json({ error: "Unauthorized" }, 401, origin);
         await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
-        return json(withImageUrls(results ?? []), 200, origin);
+        return json(await withPhotos(env, results ?? []), 200, origin);
       }
 
       // ---------- STAFF: products list (for photos only; no prices are changed here) ----------
@@ -1190,7 +1290,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
         return json(
-          withImageUrls(results ?? []).map((p: any) => ({ id: p.id, name: p.name, icon: p.icon, image: p.image })),
+          (await withPhotos(env, results ?? [])).map((p: any) => ({ id: p.id, name: p.name, icon: p.icon, image: p.image, photos: p.photos })),
           200,
           origin
         );
@@ -1211,15 +1311,30 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           ? await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(id).first()
           : null;
         if (!exists) return json({ error: "Product not found" }, 404, origin);
+        // Slot 1 is the main photo (shown on the product card); 2–4 are extra photos for the product page.
+        const slot = body?.slot === undefined ? 1 : Number(body.slot);
+        if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PHOTOS) return json({ error: "Photo slot must be 1 to 4" }, 400, origin);
+        if (slot > 1) await ensureCatalog(env);
 
         if (url.pathname.endsWith("/delete")) {
-          await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
+          if (slot === 1) await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
+          else await env.DB.prepare("DELETE FROM product_photos WHERE product_id = ? AND slot = ?").bind(id, slot).run();
           return json({ success: true, message: "Photo removed" }, 200, origin);
         }
 
         const photo = parsePhoto(body?.image);
         if (!photo.ok) return json({ error: photo.error }, 400, origin);
         const who = asAdmin ? "admin" : "staff: " + (cleanText(body?.staffName, 60) || "unknown");
+        if (slot > 1) {
+          await env.DB.prepare(
+            `INSERT INTO product_photos (product_id, slot, mime, data, bytes, updated_at, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(product_id, slot) DO UPDATE SET
+               mime = excluded.mime, data = excluded.data, bytes = excluded.bytes,
+               updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+          ).bind(id, slot, photo.mime, photo.b64, photo.size, new Date().toISOString(), who).run();
+          return json({ success: true, message: "Photo saved" }, 200, origin);
+        }
         await env.DB.prepare(
           `INSERT INTO product_images (product_id, mime, data, bytes, updated_at, updated_by)
            VALUES (?, ?, ?, ?, ?, ?)
@@ -1333,6 +1448,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
         await ensureCatalog(env);
         await env.DB.prepare("DELETE FROM stock_alerts WHERE product_id = ?").bind(id).run();
+        await env.DB.prepare("DELETE FROM product_photos WHERE product_id = ?").bind(id).run();
         if (result.meta.changes === 0)
           return json({ error: "Product not found" }, 404, origin);
         return json(
@@ -1358,8 +1474,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         const built = await buildLines(env, body?.items);
         if (!built.ok) return json(built.body, built.status, origin);
 
+        const offer = await offerForOrder(env, body, built.subtotal);
+        if (!offer.ok) return json({ error: offer.error }, 400, origin);
         const fee = deliveryFee(del.d.type, built.subtotal);
-        const total = built.subtotal + fee;
+        const total = built.subtotal - offer.discount + fee;
         const amount = total * 100; // paise
         if (amount < 100) return json({ error: "Order amount too small" }, 400, origin);
 
@@ -1383,21 +1501,23 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         }
         const rzp = (await rzpRes.json()) as { id: string };
 
-        await env.DB.prepare(
-          `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
-             payment_method, delivery_type, address, city, pin,
-             customer_name, customer_phone, customer_email, status, created)
-           VALUES (?, ?, ?, ?, ?, ?, 'INR', 'online', ?, ?, ?, ?, ?, ?, ?, 'created', ?)`
-        )
-          .bind(
+        await ensureOffers(env);
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
+               payment_method, delivery_type, address, city, pin,
+               customer_name, customer_phone, customer_email, status, created, coupon_code, discount)
+             VALUES (?, ?, ?, ?, ?, ?, 'INR', 'online', ?, ?, ?, ?, ?, ?, ?, 'created', ?, ?, ?)`
+          ).bind(
             orderId, rzp.id, JSON.stringify(built.lines), built.subtotal, fee, amount,
             del.d.type, del.d.address, del.d.city, del.d.pin,
-            cust.c.name, cust.c.phone, cust.c.email, new Date().toISOString()
-          )
-          .run();
+            cust.c.name, cust.c.phone, cust.c.email, new Date().toISOString(), offer.code, offer.discount
+          ),
+          ...(offer.code ? [env.DB.prepare("UPDATE offers SET used = used + 1 WHERE code = ?").bind(offer.code)] : []),
+        ]);
 
         return json(
-          { orderId, rzpOrderId: rzp.id, amount, currency: "INR", keyId: env.RAZORPAY_KEY_ID, total },
+          { orderId, rzpOrderId: rzp.id, amount, currency: "INR", keyId: env.RAZORPAY_KEY_ID, total, discount: offer.discount, couponCode: offer.code },
           201,
           origin
         );
@@ -1503,10 +1623,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         const built = await buildLines(env, body?.items);
         if (!built.ok) return json(built.body, built.status, origin);
 
+        const offer = await offerForOrder(env, body, built.subtotal);
+        if (!offer.ok) return json({ error: offer.error }, 400, origin);
         const fee = deliveryFee(del.d.type, built.subtotal);
-        const total = built.subtotal + fee;
+        const total = built.subtotal - offer.discount + fee;
         const orderId = makeOrderId();
         const now = new Date().toISOString();
+        await ensureOffers(env);
 
         // Stock reduction and the order insert run in one batch: both or neither.
         try {
@@ -1517,14 +1640,15 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             env.DB.prepare(
               `INSERT INTO orders (id, rzp_order_id, items, subtotal, delivery_fee, amount, currency,
                  payment_method, delivery_type, address, city, pin,
-                 customer_name, customer_phone, customer_email, status, created)
-               VALUES (?, '', ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                 customer_name, customer_phone, customer_email, status, created, coupon_code, discount)
+               VALUES (?, '', ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             ).bind(
               orderId, JSON.stringify(built.lines), built.subtotal, fee, total * 100, method,
               del.d.type, del.d.address, del.d.city, del.d.pin,
               cust.c.name, cust.c.phone, cust.c.email,
-              method === "upi" ? "awaiting_payment" : "placed", now
+              method === "upi" ? "awaiting_payment" : "placed", now, offer.code, offer.discount
             ),
+            ...(offer.code ? [env.DB.prepare("UPDATE offers SET used = used + 1 WHERE code = ?").bind(offer.code)] : []),
           ]);
         } catch (err) {
           console.error("Cash order failed", err);
@@ -1536,6 +1660,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             {
               orderId,
               total,
+              discount: offer.discount,
               upi: { link: upiLink(upi, total, orderId), id: upi.id, name: upi.name },
               message: "Order reserved. Pay by UPI to confirm it.",
             },
@@ -1547,6 +1672,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           {
             orderId,
             total,
+            discount: offer.discount,
             message:
               del.d.type === "delivery"
                 ? "Order placed. Pay cash when it is delivered."
@@ -1677,9 +1803,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         if (!q) return json({ error: "Enter a valid order ID and 10-digit mobile" }, 400, origin);
         const { id, phone } = q;
         if (await idLocked(env, id)) return json({ error: LOCKED_MSG }, 429, origin);
+        await ensureOffers(env);
         const row = await env.DB.prepare(
           `SELECT id, items, subtotal, delivery_fee, amount, payment_method, delivery_type, city, status, created,
-                  courier, consignment_no
+                  courier, consignment_no, coupon_code, discount
            FROM orders WHERE id = ? AND customer_phone = ?`
         )
           .bind(id, phone)
@@ -1698,6 +1825,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             items: JSON.parse(row.items),
             subtotal: row.subtotal,
             deliveryFee: row.delivery_fee,
+            discount: row.discount || 0,
+            couponCode: row.coupon_code || "",
             total: Math.round(row.amount / 100),
             created: row.created,
             courier: row.courier || "",
@@ -1712,13 +1841,81 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         );
       }
 
+      // ---------- ADMIN: download a backup of the shop's data ----------
+      if (request.method === "GET" && url.pathname === "/admin/backup") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        await ensureCatalog(env);
+        await ensureOffers(env);
+        // Everything needed to rebuild the shop, except photos (they're large) and short-lived login counters.
+        const TABLES = ["products", "product_tax", "orders", "repairs", "invoices", "invoice_payments", "invoice_counter",
+          "settings", "offers", "stock_alerts"];
+        const data: Record<string, unknown[]> = {};
+        for (const t of TABLES) {
+          try { data[t] = (await env.DB.prepare(`SELECT * FROM ${t}`).all()).results ?? []; }
+          catch { data[t] = []; } // table not created yet
+        }
+        const stamp = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", "_").replace(":", "");
+        const res = json({ shop: "KB Computers", createdAt: new Date().toISOString(), version: 1, note: "Product photos are not included.", tables: data }, 200, origin);
+        res.headers.set("Content-Disposition", `attachment; filename="KB-Computers-backup-${stamp}.json"`);
+        return res;
+      }
+
+      // ---------- PUBLIC: check an offer code against the cart ----------
+      if (request.method === "POST" && url.pathname === "/offers/check") {
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const built = await buildLines(env, body?.items);
+        if (!built.ok) return json(built.body, built.status, origin);
+        const r = await evaluateOffer(env, body?.code, built.subtotal);
+        if (!r.ok) return json({ error: r.error }, 400, origin);
+        return json({ code: r.code, percent: r.percent, discount: r.discount, subtotal: built.subtotal }, 200, origin);
+      }
+
+      // ---------- ADMIN: offer codes ----------
+      if (url.pathname === "/admin/offers" || url.pathname.startsWith("/admin/offers/")) {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        await ensureOffers(env);
+        if (request.method === "GET" && url.pathname === "/admin/offers") {
+          const { results } = await env.DB.prepare("SELECT * FROM offers ORDER BY active DESC, created DESC").all();
+          return json({ today: istToday(), offers: results ?? [] }, 200, origin);
+        }
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const code = normCode(body?.code);
+        if (!/^[A-Z0-9]{3,20}$/.test(code)) return json({ error: "Code: 3 to 20 letters or numbers, e.g. DIWALI10" }, 400, origin);
+        if (request.method === "POST" && url.pathname === "/admin/offers/save") {
+          const int = (v: unknown, lo: number, hi: number) => Math.floor(Number(v) || 0) >= lo && Math.floor(Number(v) || 0) <= hi;
+          const percent = Math.floor(Number(body?.percent) || 0);
+          if (!int(percent, 1, 90)) return json({ error: "Discount must be 1% to 90%" }, 400, origin);
+          const maxOff = Math.floor(Number(body?.maxOff) || 0), minOrder = Math.floor(Number(body?.minOrder) || 0), maxUses = Math.floor(Number(body?.maxUses) || 0);
+          if (!int(maxOff, 0, 1000000) || !int(minOrder, 0, 10000000) || !int(maxUses, 0, 1000000))
+            return json({ error: "Check the numbers (no negatives)" }, 400, origin);
+          const expires = String(body?.expires ?? "");
+          if (expires && (!/^\d{4}-\d{2}-\d{2}$/.test(expires) || isNaN(Date.parse(expires)))) return json({ error: "Invalid end date" }, 400, origin);
+          const active = body?.active === false ? 0 : 1;
+          await env.DB.prepare(
+            `INSERT INTO offers (code, percent, max_off, min_order, max_uses, expires, active, created)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(code) DO UPDATE SET percent = excluded.percent, max_off = excluded.max_off,
+               min_order = excluded.min_order, max_uses = excluded.max_uses, expires = excluded.expires, active = excluded.active`
+          ).bind(code, percent, maxOff, minOrder, maxUses, expires, active, new Date().toISOString()).run();
+          return json({ success: true, code }, 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === "/admin/offers/delete") {
+          const r = await env.DB.prepare("DELETE FROM offers WHERE code = ?").bind(code).run();
+          return r.meta.changes ? json({ success: true }, 200, origin) : json({ error: "Not found" }, 404, origin);
+        }
+        return json({ error: "Not found" }, 404, origin);
+      }
+
       // ---------- ADMIN: list orders ----------
       if (request.method === "GET" && url.pathname === "/admin/orders") {
         if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        await ensureOffers(env);
         const { results } = await env.DB.prepare(
           `SELECT id, payment_method, delivery_type, address, city, pin, customer_name, customer_phone,
                   subtotal, delivery_fee, amount, status, payment_id, created, paid_at,
-                  courier, consignment_no
+                  courier, consignment_no, coupon_code, discount
            FROM orders ORDER BY created DESC LIMIT 200`
         ).all();
         return json(results ?? [], 200, origin);

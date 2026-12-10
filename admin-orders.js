@@ -35,6 +35,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     $("ordersBox").style.display = "block";
     $("topBar").style.display = "flex";
     try { await loadOrders(); } catch (e) { $("actionMsg").textContent = "Could not load orders: " + e.message; }
+    loadOffers();
     timer = setInterval(() => loadOrders().catch(() => {}), 60000);
   }
 
@@ -102,7 +103,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
           <td>${esc(o.customer_name)}<br><small>${esc(o.customer_phone)}</small></td>
           <td>${type}</td>
           <td>${pay}</td>
-          <td><b>${rupees(o.amount)}</b><br><small>Delivery ${Number(o.delivery_fee) ? "₹" + o.delivery_fee : "free"}</small></td>
+          <td><b>${rupees(o.amount)}</b><br><small>Delivery ${Number(o.delivery_fee) ? "₹" + o.delivery_fee : "free"}</small>${Number(o.discount) ? `<br><small class="offer-used">Offer ${esc(o.coupon_code)} −₹${esc(Number(o.discount).toLocaleString("en-IN"))}</small>` : ""}</td>
           <td><span class="pill s-${esc(o.status)}">${esc(LABEL[o.status] || o.status)}</span>${o.consignment_no ? `<br><small>${esc(o.courier)}<br>${esc(o.consignment_no)}</small>` : ""}</td>
           <td>${actionsFor(o)}</td>
         </tr>`;
@@ -152,6 +153,59 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     }
   });
   $("refreshBtn").addEventListener("click", () => loadOrders().catch(e => { $("actionMsg").textContent = e.message; }));
+
+  // ===== Offer codes =====
+  let offerList = [], offerToday = "";
+  async function loadOffers() {
+    try {
+      const d = await api("/admin/offers");
+      offerList = d.offers; offerToday = d.today;
+      const live = offerList.filter(o => o.active && (!o.expires || o.expires >= offerToday) && (!o.max_uses || o.used < o.max_uses));
+      $("offerCount").textContent = live.length ? `(${live.length} live)` : "";
+      $("ofRows").innerHTML = offerList.length ? offerList.map(o => {
+        const ended = o.expires && o.expires < offerToday, full = o.max_uses && o.used >= o.max_uses;
+        const state = !o.active ? "Off" : ended ? "Ended" : full ? "Used up" : "Live";
+        const rules = [o.min_order ? `min ₹${o.min_order}` : "", o.max_off ? `max ₹${o.max_off} off` : "", o.expires ? `till ${o.expires}` : ""].filter(Boolean).join(" · ") || "—";
+        return `<tr><td><b>${esc(o.code)}</b></td><td>${esc(o.percent)}% off</td><td><small>${esc(rules)}</small></td>
+          <td>${esc(o.used)}${o.max_uses ? " / " + esc(o.max_uses) : ""}</td>
+          <td><span class="pill ${state === "Live" ? "s-paid" : "s-cancelled"}">${state}</span></td>
+          <td class="actions"><button class="btn btn-outline btn-sm" data-oedit="${esc(o.code)}">Edit</button>
+            <button class="btn btn-outline btn-sm" data-otoggle="${esc(o.code)}">${o.active ? "Turn off" : "Turn on"}</button>
+            <button class="btn btn-outline btn-sm" data-odel="${esc(o.code)}">Delete</button></td></tr>`;
+      }).join("") : `<tr><td colspan="6" class="empty">No offer codes yet.</td></tr>`;
+    } catch (e) { $("ofMsg").textContent = e.message; }
+  }
+  const offerBody = o => ({ code: o.code, percent: o.percent, maxOff: o.max_off, minOrder: o.min_order, maxUses: o.max_uses, expires: o.expires, active: !!o.active });
+  $("ofSave").addEventListener("click", async () => {
+    $("ofMsg").textContent = "";
+    $("ofMsg").classList.remove("good");
+    try {
+      const code = $("ofCode").value.trim().toUpperCase();
+      const existing = offerList.find(o => o.code === code);
+      await api("/admin/offers/save", { method: "POST", body: JSON.stringify({
+        code, percent: Number($("ofPct").value), maxOff: Number($("ofMax").value) || 0, minOrder: Number($("ofMin").value) || 0,
+        maxUses: Number($("ofUses").value) || 0, expires: $("ofEnd").value, active: existing ? !!existing.active : true }) });
+      $("ofMsg").textContent = `Saved. Customers can use ${code} now.`;
+      $("ofMsg").classList.add("good");
+      ["ofCode", "ofPct", "ofMax", "ofMin", "ofUses", "ofEnd"].forEach(id => { $(id).value = ""; });
+      loadOffers();
+    } catch (e) { $("ofMsg").textContent = e.message; }
+  });
+  $("ofRows").addEventListener("click", async e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const o = offerList.find(x => x.code === (b.dataset.oedit || b.dataset.otoggle || b.dataset.odel));
+    if (!o) return;
+    try {
+      if (b.dataset.oedit) {
+        $("ofCode").value = o.code; $("ofPct").value = o.percent; $("ofMax").value = o.max_off || ""; $("ofMin").value = o.min_order || "";
+        $("ofUses").value = o.max_uses || ""; $("ofEnd").value = o.expires || ""; $("ofCode").focus(); return;
+      }
+      if (b.dataset.otoggle) await api("/admin/offers/save", { method: "POST", body: JSON.stringify({ ...offerBody(o), active: !o.active }) });
+      if (b.dataset.odel) { if (!confirm(`Delete offer ${o.code}?`)) return; await api("/admin/offers/delete", { method: "POST", body: JSON.stringify({ code: o.code }) }); }
+      loadOffers();
+    } catch (err) { $("ofMsg").textContent = err.message; }
+  });
   start();
   ["fStatus", "fType", "fSearch"].forEach(id => $(id).addEventListener("input", renderRows));
 })();

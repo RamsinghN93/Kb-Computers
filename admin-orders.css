@@ -37,3 +37,14 @@ td small { color: var(--muted); }
 a.btn { text-decoration: none; display: inline-block; }
 
 .msg.good { color: #15803d; }
+
+/* Offer codes */
+.offers { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-top: 16px; }
+.offers summary { cursor: pointer; font-weight: 700; }
+.offers[open] summary { margin-bottom: 8px; }
+.offers .small { font-size: .82rem; margin-bottom: 10px; }
+.offer-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.offer-form label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 600; }
+.offer-form input { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
+.offer-table td { vertical-align: middle; }
+.offer-used { color: #15803d; font-weight: 600; }

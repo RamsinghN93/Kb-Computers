@@ -147,3 +147,29 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   mode TEXT NOT NULL,
   paid_at TEXT NOT NULL
 );
+
+-- Extra product photos (slots 2–4; slot 1 is product_images). Created automatically by the Worker too.
+CREATE TABLE IF NOT EXISTS product_photos (
+  product_id TEXT NOT NULL,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 2 AND 4),
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (product_id, slot)
+);
+
+-- Offer codes typed at checkout. Created automatically by the Worker too
+-- (it also adds orders.coupon_code and orders.discount).
+CREATE TABLE IF NOT EXISTS offers (
+  code TEXT PRIMARY KEY,
+  percent INTEGER NOT NULL CHECK (percent BETWEEN 1 AND 90),
+  max_off INTEGER NOT NULL DEFAULT 0,
+  min_order INTEGER NOT NULL DEFAULT 0,
+  max_uses INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
+  expires TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL
+);

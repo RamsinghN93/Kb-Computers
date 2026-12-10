@@ -608,7 +608,7 @@ export async function autoInvoiceOrder(env: BillingEnv, deps: Deps, orderId: str
     const pc = parseCustomer(src.customer, deps, s.gstin.slice(0, 2));
     if ("error" in pc) return { error: pc.error };
     const r = await issueInvoice(env, s, {
-      type: "order", refId: o.id, lines: parsed.lines, cust: pc.c, mode: src.paymentMode, notes: "", deductStock: false,
+      type: "order", refId: o.id, lines: parsed.lines, cust: pc.c, mode: src.paymentMode, notes: src.notes || "", deductStock: false,
     });
     if (r.ok) return { id: r.id };
     // Someone (or another request) billed it at the same moment: use that bill.
@@ -633,6 +633,19 @@ async function orderSource(env: BillingEnv, o: any, s: Settings) {
     productId: it.id, desc: it.name, hsn: tax.get(it.id)?.hsn || s.default_hsn, qty: it.qty,
     unitRupees: it.price, discountRupees: 0, gstRate: tax.get(it.id)?.gst_rate ?? Number(s.default_gst_rate),
   }));
+  // Offer code discount: shared across the item lines in proportion to their value (to the paisa),
+  // so the bill's total matches what the customer paid and GST is on the discounted price.
+  const discountPaise = Math.round(Number(o.discount || 0) * 100);
+  if (discountPaise > 0 && lines.length) {
+    const values = lines.map((l) => Math.round(l.unitRupees * 100) * l.qty);
+    const totalValue = values.reduce((a, v) => a + v, 0);
+    let left = discountPaise;
+    lines.forEach((l, i) => {
+      const share = i === lines.length - 1 ? left : Math.min(left, Math.floor((discountPaise * values[i]) / totalValue));
+      left -= share;
+      l.discountRupees = share / 100;
+    });
+  }
   if (o.delivery_fee > 0)
     lines.push({ desc: "Delivery charges", hsn: s.delivery_sac, qty: 1, unitRupees: o.delivery_fee, discountRupees: 0, gstRate: 18 });
   const address = [o.address, o.city, o.pin].filter(Boolean).join(", ");
@@ -641,5 +654,6 @@ async function orderSource(env: BillingEnv, o: any, s: Settings) {
     lines,
     paymentMode: o.payment_method === "online" ? "online" : o.payment_method === "upi" ? "upi" : "cash",
     order: { status: o.status, created: o.created },
+    notes: o.coupon_code ? `Offer ${o.coupon_code} applied: ₹${Number(o.discount).toLocaleString("en-IN")} off` : "",
   };
 }

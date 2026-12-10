@@ -190,9 +190,13 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     });
     $("pdBody").innerHTML = `
       <div class="pd-top">
-        <div class="pd-art">${p.image
-          ? `<img src="${esc(API_BASE + p.image)}" alt="${esc(p.name)}">`
-          : `<span>${esc(iconFor(p))}</span>`}</div>
+        <div class="pd-gallery">
+          <div class="pd-art">${p.image
+            ? `<img id="pdMain" src="${esc(API_BASE + p.image)}" alt="${esc(p.name)}">`
+            : (p.photos && p.photos.length ? `<img id="pdMain" src="${esc(API_BASE + p.photos[0].url)}" alt="${esc(p.name)}">` : `<span>${esc(iconFor(p))}</span>`)}</div>
+          ${p.photos && p.photos.length > 1 ? `<div class="pd-thumbs">${p.photos.map((ph, i) =>
+            `<button type="button" class="pd-thumb${i === 0 ? " on" : ""}" data-thumb="${esc(API_BASE + ph.url)}" aria-label="Photo ${i + 1}"><img src="${esc(API_BASE + ph.url)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
+        </div>
         <div class="pd-info">
           <div class="pd-meta">${[p.brand, p.category].filter(Boolean).map(esc).join(" · ")}</div>
           <h3 id="pdName">${esc(p.name)}</h3>
@@ -213,6 +217,10 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       ${specs.length ? `<div class="pd-sec"><h4>Specifications</h4><table class="pd-specs">${specs.map(([k, v]) => `<tr>${k ? `<th>${esc(k)}</th><td>${esc(v)}</td>` : `<td colspan="2">${esc(v)}</td>`}</tr>`).join("")}</table></div>` : ""}
       <div class="pd-sec muted pd-help">Questions about this item? <a class="wa-link" href="https://wa.me/${esc(WA_NUMBER)}?text=${encodeURIComponent("Hi, I have a question about " + p.name + " (" + p.id + ")")}" target="_blank" rel="noopener">Ask us on WhatsApp</a></div>`;
     $("pdShare").addEventListener("click", () => shareProduct(p));
+    $("pdBody").querySelectorAll("[data-thumb]").forEach(b => b.addEventListener("click", () => {
+      $("pdMain").src = b.dataset.thumb;
+      $("pdBody").querySelectorAll(".pd-thumb").forEach(x => x.classList.toggle("on", x === b));
+    }));
     try { history.replaceState(null, "", "?p=" + encodeURIComponent(id) + location.hash); } catch (e) { /* ignore */ }
     openModal("productModal");
   }
@@ -369,7 +377,46 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     $("sumItems").textContent = cartCount();
     $("sumSub").textContent = money(sub);
     $("sumFee").textContent = fee === 0 ? "Free" : money(fee);
-    $("sumTotal").textContent = money(sub + fee);
+    // An applied offer is re-checked by the shop when the order is placed.
+    const off = offer && offer.subtotal === sub ? offer.discount : 0;
+    if (offer && offer.subtotal !== sub) recheckOffer();
+    $("sumOfferRow").classList.toggle("hidden", !off);
+    $("sumOfferLabel").textContent = off ? `Offer ${offer.code}` : "Offer";
+    $("sumOffer").textContent = "−" + money(off);
+    $("sumTotal").textContent = money(sub - off + fee);
+  }
+
+  // ===== Offer code =====
+  let offer = null; // { code, discount, subtotal }
+  function offerMsg(text, good) {
+    $("coOfferMsg").textContent = text;
+    $("coOfferMsg").classList.toggle("good", !!good);
+  }
+  async function applyOffer(codeArg) {
+    const code = String(codeArg ?? $("coOffer").value).trim().toUpperCase();
+    if (!code) { offer = null; offerMsg(""); refreshCheckout(); return; }
+    $("coOfferBtn").disabled = true;
+    try {
+      const r = await fetch(API_BASE + "/offers/check", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, items: cart.map(l => ({ id: l.id, qty: l.qty })) }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { offer = null; offerMsg(d.error || "This offer code isn't valid"); }
+      else { offer = { code: d.code, discount: d.discount, subtotal: d.subtotal }; $("coOffer").value = d.code; offerMsg(`Offer ${d.code} applied: you save ${money(d.discount)}`, true); }
+    } catch (e) {
+      offer = null; offerMsg("Network error. Please try again.");
+    } finally {
+      $("coOfferBtn").disabled = false;
+      refreshCheckout();
+    }
+  }
+  let recheckTimer;
+  function recheckOffer() {
+    const code = offer.code;
+    offer = null;
+    clearTimeout(recheckTimer);
+    recheckTimer = setTimeout(() => applyOffer(code), 50);
   }
 
   function openCheckout() {
@@ -411,6 +458,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       customer: { name, phone, email },
       delivery,
       paymentMethod: ["online", "upi"].includes(selectedPayment()) ? selectedPayment() : "cash",
+      ...(offer ? { couponCode: offer.code } : {}),
     };
   }
 
@@ -445,6 +493,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     }
     rememberOrder(data.orderId, data.total, payload);
     if (payload.paymentMethod === "upi" && data.upi) {
+      resetOffer();
       clearCart();
       closeModal("checkoutModal");
       loadProducts();
@@ -599,7 +648,9 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     }
   }
 
+  function resetOffer() { offer = null; $("coOffer").value = ""; offerMsg(""); }
   function finishOrder(orderId, message) {
+    resetOffer();
     clearCart();
     closeModal("checkoutModal");
     $("okText").textContent = message;
@@ -671,6 +722,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
           <div><b>Consignment no:</b> <span class="u30">${esc(data.consignmentNo)}</span></div>
         </div>` : ""}
         ${items}
+        ${data.discount ? `<div class="sum offer-line"><span>Offer ${esc(data.couponCode)}</span><span>−${money(data.discount)}</span></div>` : ""}
         <div class="sum"><span>Delivery</span><span>${data.deliveryFee ? money(data.deliveryFee) : "Free"}</span></div>
         <div class="sum u31"><span>Total</span><span>${money(data.total)}</span></div>
         <div class="muted u32">${data.paymentMethod === "upi" ? (data.status === "awaiting_payment" ? "Paying by UPI" : "Paid by UPI") : data.paymentMethod === "online" ? "Paid online" : "Paid in cash"} · placed ${esc(new Date(data.created).toLocaleString("en-IN"))}</div>
@@ -899,6 +951,8 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("nfSend").addEventListener("click", sendNotify);
   $("nfClose").addEventListener("click", () => closeModal("notifyModal"));
   $("okWa").addEventListener("click", sendOrderOnWhatsApp);
+  $("coOfferBtn").addEventListener("click", () => applyOffer());
+  $("coOffer").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applyOffer(); } });
   $("upiWa").addEventListener("click", sendOrderOnWhatsApp);
   $("openCart").addEventListener("click", openDrawer);
   $("closeCart").addEventListener("click", closeDrawer);

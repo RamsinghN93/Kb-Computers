@@ -38,20 +38,19 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
             <div class="photo-thumb">${p.image ? `<img src="${escapeHtml(API_BASE + p.image)}" alt="" loading="lazy">` : escapeHtml(p.icon || "📦")}</div>
             <div class="photo-name">${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></div>
             <div class="photo-actions">
-              <button class="small" data-photo="${escapeHtml(p.id)}">${p.image ? "Change" : "Add photo"}</button>
-              ${p.image ? `<button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove</button>` : ""}
+              <button class="small" data-photos="${escapeHtml(p.id)}">📷 Photos (${(p.photos || []).length}/4)</button>
             </div>
           </div>`).join("");
-        $("photoList").querySelectorAll("[data-photo]").forEach(b => b.onclick = () => {
-          photoFor = b.dataset.photo; $("photoInput").value = ""; $("photoInput").click();
-        });
-        $("photoList").querySelectorAll("[data-unphoto]").forEach(b => b.onclick = async () => {
-          if (!confirm("Remove this product's photo?")) return;
-          try {
-            await api("/staff/product/image/delete", { method: "POST", body: JSON.stringify({ id: b.dataset.unphoto }) });
-            showMsg($("photoMsg"), "Photo removed", "success");
-            loadPhotos();
-          } catch (e) { showMsg($("photoMsg"), e.message, "error"); }
+        $("photoList").querySelectorAll("[data-photos]").forEach(b => b.onclick = () => {
+          const p = products.find(x => x.id === b.dataset.photos);
+          if (!p) return;
+          window.KBPhotoSlots.open({
+            product: p, base: API_BASE, api, listPath: "/staff/products",
+            uploadPath: "/staff/product/image", deletePath: "/staff/product/image/delete",
+            check: () => ($("staffName").value.trim() ? "" : "Enter your name at the top first."),
+            extraBody: () => ({ staffName: $("staffName").value.trim() }),
+            onChange: loadPhotos,
+          });
         });
       } catch (e) { showMsg($("photoMsg"), e.message, "error"); }
     }

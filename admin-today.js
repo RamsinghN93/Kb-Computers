@@ -116,6 +116,23 @@
   $("day").addEventListener("change", load);
   $("refreshBtn").addEventListener("click", () => { load(); loadWaiting(); });
   $("printBtn").addEventListener("click", () => window.print());
+  // Download all shop data (products, orders, repairs, bills, settings) as one file to keep safe.
+  $("backupBtn").addEventListener("click", async () => {
+    const b = $("backupBtn");
+    b.disabled = true;
+    try {
+      const res = await fetch("/admin/backup", { credentials: "same-origin" });
+      if (res.status === 401) { window.KBScreen && window.KBScreen.loggedOut(); return; }
+      if (!res.ok) throw new Error("Backup failed");
+      const name = (res.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "KB-Computers-backup.json";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      say("Backup downloaded. Keep the file somewhere safe (Google Drive, email to yourself).", true);
+    } catch (e) { say(e.message); } finally { b.disabled = false; }
+  });
   load();
   loadWaiting();
 })();

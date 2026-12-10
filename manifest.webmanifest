@@ -1,0 +1,22 @@
+{
+  "name": "KB Computers, Rajapalayam",
+  "short_name": "KB Computers",
+  "description": "Computers, parts and repairs: live stock, order online, track orders and repairs.",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffaf0",
+  "theme_color": "#ffffff",
+  "lang": "en-IN",
+  "categories": ["shopping", "business"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Track order", "url": "./#track-order", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Repair status", "url": "./#repairs", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
