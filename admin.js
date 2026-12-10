@@ -50,6 +50,8 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
       $("pStock").value = "";
       $("pIcon").value = "";
       $("pTag").value = "";
+      for (const k of ["pCategory", "pBrand", "pMrp", "pWarranty", "pDesc", "pSpecs"]) $(k).value = "";
+      $("moreDetails").open = false;
       $("iconPreview").textContent = "";
       hideMsg($("productMsg"));
     }
@@ -63,6 +65,10 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
       const stock = parseInt($("pStock").value, 10) || 0;
       const icon = $("pIcon").value.trim();
       const tag = $("pTag").value.trim();
+      const details = {
+        category: $("pCategory").value, brand: $("pBrand").value.trim(), mrp: parseInt($("pMrp").value, 10) || 0,
+        warranty: $("pWarranty").value.trim(), description: $("pDesc").value.trim(), specs: $("pSpecs").value.trim(),
+      };
 
       if (!id || id.length < 2) return showMsg($("productMsg"), "Enter valid Product ID", "error");
       if (!name || name.length < 2) return showMsg($("productMsg"), "Enter product name", "error");
@@ -70,7 +76,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
       try {
         await api("/admin/product", {
           method: "POST",
-          body: JSON.stringify({ id, name, price, icon, tag, stock })
+          body: JSON.stringify({ id, name, price, icon, tag, stock, ...details })
         });
         showMsg($("productMsg"), editingId ? "Product updated" : "Product added", "success");
         clearForm();
@@ -109,7 +115,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
       html+=`<table><thead><tr><th>Photo</th><th>Name</th><th>Price</th><th>Stock</th><th>Tag</th><th>Actions</th></tr></thead><tbody>`;
       for(const p of products){html+=`<tr class="${p.stock<=0?"stock-out":p.stock<=2?"stock-low":""}"><td class="u33">${p.image?`<img class="thumb" src="${escapeHtml(API_BASE+p.image)}" alt="" loading="lazy">`:escapeHtml(p.icon||"📦")}</td><td>${escapeHtml(p.name)}<br><span class="small">${escapeHtml(p.id)}</span></td><td>₹${p.price}</td><td>${p.stock<=0?`<span class="stock-badge out">Out</span>`:p.stock<=2?`<span class="stock-badge low">${p.stock} left</span>`:p.stock}</td><td>${escapeHtml(p.tag||"-")}</td><td><button class="small" data-edit="${escapeHtml(p.id)}">Edit</button> <button class="small" data-photo="${escapeHtml(p.id)}">${p.image?"Change photo":"Add photo"}</button>${p.image?` <button class="small secondary" data-unphoto="${escapeHtml(p.id)}">Remove photo</button>`:""} <button class="small danger" data-del="${escapeHtml(p.id)}">Del</button></td></tr>`;}
       html+=`</tbody></table>`; $("stockTable").innerHTML=html;
-      $("stockTable").querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>{const p=allProducts.find(x=>x.id===btn.dataset.edit);if(!p)return;editingId=p.id;$("formTitle").textContent="Edit Product";$("pId").value=p.id;$("pId").disabled=true;$("pName").value=p.name;$("pPrice").value=p.price;$("pStock").value=p.stock;$("pIcon").value=p.icon||"";$("pTag").value=p.tag||"";$("iconPreview").textContent=p.icon||"";window.scrollTo({top:0,behavior:"smooth"});});
+      $("stockTable").querySelectorAll("[data-edit]").forEach(btn=>btn.onclick=()=>{const p=allProducts.find(x=>x.id===btn.dataset.edit);if(!p)return;editingId=p.id;$("formTitle").textContent="Edit Product";$("pId").value=p.id;$("pId").disabled=true;$("pName").value=p.name;$("pPrice").value=p.price;$("pStock").value=p.stock;$("pIcon").value=p.icon||"";$("pTag").value=p.tag||"";$("iconPreview").textContent=p.icon||"";$("pCategory").value=p.category||"";$("pBrand").value=p.brand||"";$("pMrp").value=p.mrp||"";$("pWarranty").value=p.warranty||"";$("pDesc").value=p.description||"";$("pSpecs").value=p.specs||"";$("moreDetails").open=!!(p.category||p.brand||p.mrp||p.warranty||p.description||p.specs);window.scrollTo({top:0,behavior:"smooth"});});
       $("stockTable").querySelectorAll("[data-photo]").forEach(btn=>btn.onclick=()=>{photoFor=btn.dataset.photo;$("photoInput").value="";$("photoInput").click();});
       $("stockTable").querySelectorAll("[data-unphoto]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Remove this product's photo? The shop will show its icon instead."))return;try{await api("/admin/product/image/delete",{method:"POST",body:JSON.stringify({id:btn.dataset.unphoto})});showMsg($("stockMsg"),"Photo removed","success");await loadProducts();}catch(e){showMsg($("stockMsg"),e.message,"error")}});
       $("stockTable").querySelectorAll("[data-del]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Delete this product?"))return;try{await api("/admin/product/delete",{method:"POST",body:JSON.stringify({id:btn.dataset.del})});showMsg($("stockMsg"),"Product deleted","success");await loadProducts();setTimeout(()=>hideMsg($("stockMsg")),2000)}catch(e){showMsg($("stockMsg"),e.message,"error")}});
@@ -141,7 +147,7 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
     function csvCell(v){let t=String(v??"");if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';} // leading ' stops Excel running formulas
     function exportProductsCsv(){const lines=[["id","name","price","stock","icon","tag"],...allProducts.map(p=>[p.id,p.name,p.price,p.stock,p.icon||"",p.tag||""])].map(r=>r.map(csvCell).join(","));const blob=new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="kb-computers-products.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
     function parseCsv(text){const rows=[];let row=[],cell="",q=false;for(let i=0;i<text.length;i++){const c=text[i],n=text[i+1];if(c==='"'){if(q&&n==='"'){cell+='"';i++}else q=!q}else if(c===','&&!q){row.push(cell);cell=""}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&n==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=""}else cell+=c}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows}
-    async function importProductsCsv(file){const rows=parseCsv(await file.text());if(rows.length<2)throw Error("CSV has no product rows.");const h=rows[0].map(x=>x.trim().toLowerCase());for(const k of ["id","name","price","stock"])if(!h.includes(k))throw Error("Missing CSV column: "+k);const idx=k=>h.indexOf(k);let n=0;for(const r of rows.slice(1)){const id=(r[idx("id")]||"").trim(),name=(r[idx("name")]||"").trim();if(!id||!name)continue;await api("/admin/product",{method:"POST",body:JSON.stringify({id,name,price:parseInt(r[idx("price")]||"0",10)||0,stock:parseInt(r[idx("stock")]||"0",10)||0,icon:h.includes("icon")?(r[idx("icon")]||"").trim():"",tag:h.includes("tag")?(r[idx("tag")]||"").trim():""})});n++}return n}
+    async function importProductsCsv(file){const rows=parseCsv(await file.text());if(rows.length<2)throw Error("CSV has no product rows.");const h=rows[0].map(x=>x.trim().toLowerCase());for(const k of ["id","name","price","stock"])if(!h.includes(k))throw Error("Missing CSV column: "+k);const idx=k=>h.indexOf(k);let n=0;for(const r of rows.slice(1)){const id=(r[idx("id")]||"").trim(),name=(r[idx("name")]||"").trim();if(!id||!name)continue;await api("/admin/product",{method:"POST",body:JSON.stringify({id,name,price:parseInt(r[idx("price")]||"0",10)||0,stock:parseInt(r[idx("stock")]||"0",10)||0,icon:h.includes("icon")?(r[idx("icon")]||"").trim():"",tag:h.includes("tag")?(r[idx("tag")]||"").trim():"",...Object.fromEntries(["category","brand","mrp","warranty","description","specs"].filter(k=>h.includes(k)).map(k=>[k,k==="mrp"?parseInt(r[idx(k)]||"0",10)||0:(r[idx(k)]||"").replace(/ \| /g,"\n").trim()]))})});n++}return n}
     $("exportCsvBtn").onclick=exportProductsCsv; $("importCsvBtn").onclick=()=>$("csvFile").click();
     $("csvFile").onchange=async()=>{const f=$("csvFile").files[0];if(!f)return;try{const n=await importProductsCsv(f);showMsg($("importMsg"),`Import complete: ${n} product(s) processed.` ,"success");await loadProducts()}catch(e){showMsg($("importMsg"),e.message,"error")}$("csvFile").value=""};
 
@@ -162,6 +168,11 @@ if (!window.KBScreen) throw new Error("Open this screen from /manage");
       }[r.status] || `${hi}\nRepair ID ${r.id}. Track it here: ${track}`;
       return "https://wa.me/91" + digits + "?text=" + encodeURIComponent(msg);
     }
+
+    // Categories for the product form
+    api("/admin/categories").then(list => {
+      for (const c of list) { const o = document.createElement("option"); o.value = c; o.textContent = c; $("pCategory").append(o); }
+    }).catch(() => {});
 
     // REPAIRS
     async function loadRepairs() {

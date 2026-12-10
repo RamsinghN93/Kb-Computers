@@ -108,6 +108,10 @@ export async function pendingWork(env: ReportsEnv) {
       return (results ?? []).reduce((a, r) => a + JSON.parse(r.totals).grandPaise, 0);
     })(),
     lowStock: low ?? [],
+    // Customers waiting for an item that is now back in stock (the table is created when the shop page first loads).
+    stockAlertsReady: await one(
+      "SELECT COUNT(*) AS n FROM stock_alerts a JOIN products p ON p.id = a.product_id WHERE a.informed_at = '' AND p.stock > 0"
+    ).catch(() => 0),
   };
 }
 

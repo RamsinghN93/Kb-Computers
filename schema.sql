@@ -6,7 +6,25 @@ CREATE TABLE IF NOT EXISTS products (
   price INTEGER NOT NULL CHECK (price >= 0),
   icon TEXT DEFAULT '🖥️',
   tag TEXT DEFAULT '',
-  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
+  stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
+  category TEXT DEFAULT '',
+  brand TEXT DEFAULT '',
+  mrp INTEGER DEFAULT 0,
+  description TEXT DEFAULT '',
+  specs TEXT DEFAULT '',          -- one "Name: value" per line
+  warranty TEXT DEFAULT ''
+);
+
+-- Customers asking to be told when an item is back in stock.
+-- (Created automatically by the Worker too; listed here for new installs.)
+CREATE TABLE IF NOT EXISTS stock_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  created TEXT NOT NULL,
+  informed_at TEXT NOT NULL DEFAULT '',
+  UNIQUE (product_id, phone)
 );
 
 CREATE TABLE IF NOT EXISTS repairs (

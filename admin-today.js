@@ -69,6 +69,7 @@
         [p.upiToCheck, "UPI payments to check", "orders"],
         [p.repairsReady, "repairs waiting for pickup", "products"],
         [p.repairsOpen, "repairs in progress", "products"],
+        [p.stockAlertsReady || 0, "customers to tell: item is back", "today"],
       ];
       $("todo").innerHTML = todo.map(([n, text, tab]) =>
         `<a class="${n ? "hot" : ""}" href="/manage?tab=${tab}" target="_top"><b>${n}</b><span>${esc(text)}</span></a>`).join("") +
@@ -83,8 +84,38 @@
     }
   }
 
+  // ----- Customers waiting for out-of-stock items -----
+  const shopLink = id => location.origin + "/?p=" + encodeURIComponent(id);
+  async function loadWaiting() {
+    const box = $("waiting");
+    try {
+      const list = await api("/admin/stock-alerts");
+      if (!list.length) { box.innerHTML = '<p class="note">Nobody is waiting right now.</p>'; return; }
+      box.innerHTML = `<table class="low">${list.map(a => {
+        const back = a.stock > 0;
+        const msg = `Hello ${a.name}, good news from KB Computers! ${a.product || "The item you asked about"} is back in stock.` +
+          ` Order here: ${shopLink(a.product_id)}`;
+        const wa = "https://wa.me/91" + String(a.phone).slice(-10) + "?text=" + encodeURIComponent(msg);
+        return `<tr><td><b>${esc(a.product || a.product_id)}</b><br><small class="note">${esc(a.name)} · asked ${esc(new Date(a.created).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}</small></td>
+          <td>${back ? '<span class="badge in">Back in stock</span>' : '<span class="badge out">Still out</span>'}<br>
+          ${back ? `<a class="btn btn-wa btn-sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+          <button class="btn btn-outline btn-sm" type="button" data-done="${esc(a.id)}">Informed</button></td></tr>`;
+      }).join("")}</table>`;
+    } catch (e) {
+      box.innerHTML = `<p class="note">${esc(e.message)}</p>`;
+    }
+  }
+  $("waiting").addEventListener("click", async e => {
+    const b = e.target.closest("[data-done]");
+    if (!b) return;
+    b.disabled = true;
+    try { await api("/admin/stock-alerts/done", { method: "POST", body: JSON.stringify({ id: Number(b.dataset.done) }) }); loadWaiting(); load(); }
+    catch (err) { say(err.message); b.disabled = false; }
+  });
+
   $("day").addEventListener("change", load);
-  $("refreshBtn").addEventListener("click", load);
+  $("refreshBtn").addEventListener("click", () => { load(); loadWaiting(); });
   $("printBtn").addEventListener("click", () => window.print());
   load();
+  loadWaiting();
 })();

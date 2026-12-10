@@ -83,6 +83,32 @@
           </div>
         </div>
 
+        <details class="more-details" id="moreDetails">
+          <summary>More details for the product page (optional)</summary>
+          <div class="grid2">
+            <div>
+              <label for="pCategory">Category</label>
+              <select id="pCategory"><option value="">Choose…</option></select>
+            </div>
+            <div>
+              <label for="pBrand">Brand</label>
+              <input id="pBrand" placeholder="e.g. Crucial, HP, Logitech" maxlength="40">
+            </div>
+            <div>
+              <label for="pMrp">MRP (₹)</label>
+              <input id="pMrp" type="number" min="0" placeholder="Leave empty if same as price">
+            </div>
+            <div>
+              <label for="pWarranty">Warranty</label>
+              <input id="pWarranty" placeholder="e.g. 3 years manufacturer warranty" maxlength="80">
+            </div>
+          </div>
+          <label for="pDesc">Description</label>
+          <textarea id="pDesc" rows="4" maxlength="2000" placeholder="A few lines about the product: what it's good for, what's in the box…"></textarea>
+          <label for="pSpecs">Specifications (one per line)</label>
+          <textarea id="pSpecs" rows="5" maxlength="1500" placeholder="Capacity: 1 TB&#10;Interface: NVMe PCIe 4.0&#10;Read speed: 5000 MB/s"></textarea>
+        </details>
+
         <div class="row u16">
           <button id="saveProductBtn">Save Product</button>
           <button class="secondary" id="clearFormBtn">Clear Form</button>

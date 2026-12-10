@@ -164,8 +164,50 @@ function withImageUrls(rows: any[]): any[] {
   }));
 }
 
-const PRODUCTS_WITH_IMAGES_SQL = `SELECT p.id, p.name, p.price, p.icon, p.tag, p.stock, pi.updated_at AS img_at
+const PRODUCTS_WITH_IMAGES_SQL = `SELECT p.id, p.name, p.price, p.icon, p.tag, p.stock,
+     p.category, p.brand, p.mrp, p.description, p.specs, p.warranty, pi.updated_at AS img_at
    FROM products p LEFT JOIN product_images pi ON pi.product_id = p.id ORDER BY p.id`;
+
+/** Shop categories (the admin picks one per product; customers filter by them). */
+const CATEGORIES = [
+  "Laptops", "Desktops", "Monitors", "Processors", "Motherboards", "RAM", "Storage", "Graphics Cards",
+  "Power Supply", "Cabinets", "Keyboards & Mice", "Audio", "Printers", "Networking", "Accessories", "Software", "Other",
+];
+
+/**
+ * Product detail columns and the "notify me" table were added after launch. They are
+ * created automatically the first time they're needed, so nothing has to be run by hand.
+ */
+let catalogReady = false;
+async function ensureCatalog(env: Env): Promise<void> {
+  if (catalogReady) return;
+  const { results } = await env.DB.prepare("PRAGMA table_info(products)").all<{ name: string }>();
+  const have = new Set((results ?? []).map((c) => c.name));
+  const cols: [string, string][] = [
+    ["category", "TEXT DEFAULT ''"], ["brand", "TEXT DEFAULT ''"], ["mrp", "INTEGER DEFAULT 0"],
+    ["description", "TEXT DEFAULT ''"], ["specs", "TEXT DEFAULT ''"], ["warranty", "TEXT DEFAULT ''"],
+  ];
+  for (const [col, type] of cols) {
+    if (have.has(col)) continue;
+    try {
+      await env.DB.prepare(`ALTER TABLE products ADD COLUMN ${col} ${type}`).run();
+    } catch (err) {
+      if (!/duplicate column/i.test(String((err as any)?.message || err))) throw err;
+    }
+  }
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS stock_alerts (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       product_id TEXT NOT NULL,
+       name TEXT NOT NULL,
+       phone TEXT NOT NULL,
+       created TEXT NOT NULL,
+       informed_at TEXT NOT NULL DEFAULT '',
+       UNIQUE (product_id, phone)
+     )`
+  ).run();
+  catalogReady = true;
+}
 
 // ---------- Direct UPI payments ----------
 
@@ -322,6 +364,7 @@ function limitRuleFor(method: string, path: string): LimitRule | null {
   if (path === "/repairs/track" || path === "/orders/track" || path === "/orders/upi-ref" || path === "/invoices/mine") return RULE_TRACK;
   if (method === "POST" && ["/repairs", "/orders", "/payments/order", "/stock/reserve"].includes(path))
     return RULE_CREATE;
+  if (method === "POST" && path === "/stock/notify") return RULE_CREATE;
   if (method === "POST" && path === "/payments/verify") return RULE_VERIFY;
   // /products and /payments/webhook (Razorpay servers, signature-checked) are not limited.
   return null;
@@ -808,6 +851,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     try {
       // ---------- PUBLIC: products ----------
       if (request.method === "GET" && url.pathname === "/products") {
+        await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
         return json(withImageUrls(results ?? []), 200, origin);
       }
@@ -1080,10 +1124,62 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return json(masked, 200, origin);
       }
 
+      // ---------- PUBLIC: "tell me when it's back in stock" ----------
+      if (request.method === "POST" && url.pathname === "/stock/notify") {
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const productId = cleanText(body?.productId, 40);
+        const name = cleanText(body?.name, 60);
+        const phone = cleanPhone(body?.phone);
+        if (name.length < 2) return json({ error: "Please enter your name" }, 400, origin);
+        if (!validIndianMobile(phone)) return json({ error: "Enter a valid 10-digit mobile number" }, 400, origin);
+        await ensureCatalog(env);
+        const prod = await env.DB.prepare("SELECT stock FROM products WHERE id = ?").bind(productId).first<{ stock: number }>();
+        if (!prod) return json({ error: "Product not found" }, 404, origin);
+        if (prod.stock > 0) return json({ error: "Good news, it's in stock now! You can order it." }, 409, origin);
+        const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM stock_alerts WHERE phone = ? AND informed_at = ''")
+          .bind(phone).first<{ n: number }>();
+        if ((pending?.n || 0) >= 10) return json({ error: "You already have 10 requests waiting. We'll message you soon." }, 429, origin);
+        await env.DB.prepare(
+          `INSERT INTO stock_alerts (product_id, name, phone, created) VALUES (?, ?, ?, ?)
+           ON CONFLICT(product_id, phone) DO UPDATE SET name = excluded.name, created = excluded.created, informed_at = ''`
+        ).bind(productId, name, phone, new Date().toISOString()).run();
+        return json({ success: true, message: "Done! We'll WhatsApp you when it's back in stock." }, 200, origin);
+      }
+
+      // ---------- ADMIN: customers waiting for stock ----------
+      if (request.method === "GET" && url.pathname === "/admin/stock-alerts") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        await ensureCatalog(env);
+        const { results } = await env.DB.prepare(
+          `SELECT a.id, a.product_id, a.name, a.phone, a.created, p.name AS product, p.stock
+           FROM stock_alerts a LEFT JOIN products p ON p.id = a.product_id
+           WHERE a.informed_at = '' ORDER BY (p.stock > 0) DESC, a.created LIMIT 300`
+        ).all();
+        return json(results ?? [], 200, origin);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/stock-alerts/done") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const alertId = Math.floor(Number(body?.id) || 0);
+        await ensureCatalog(env);
+        const r = await env.DB.prepare("UPDATE stock_alerts SET informed_at = ? WHERE id = ? AND informed_at = ''")
+          .bind(new Date().toISOString(), alertId).run();
+        return r.meta.changes ? json({ success: true }, 200, origin) : json({ error: "Not found" }, 404, origin);
+      }
+
+      // ---------- ADMIN: category list for the product form ----------
+      if (request.method === "GET" && url.pathname === "/admin/categories") {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        return json(CATEGORIES, 200, origin);
+      }
+
       // ---------- ADMIN: list products ----------
       if (request.method === "GET" && url.pathname === "/admin/products") {
         if (!isAdmin(request, env))
           return json({ error: "Unauthorized" }, 401, origin);
+        await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
         return json(withImageUrls(results ?? []), 200, origin);
       }
@@ -1091,6 +1187,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       // ---------- STAFF: products list (for photos only; no prices are changed here) ----------
       if (request.method === "GET" && url.pathname === "/staff/products") {
         if (!isStaff(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        await ensureCatalog(env);
         const { results } = await env.DB.prepare(PRODUCTS_WITH_IMAGES_SQL).all();
         return json(
           withImageUrls(results ?? []).map((p: any) => ({ id: p.id, name: p.name, icon: p.icon, image: p.image })),
@@ -1157,6 +1254,19 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           0,
           Math.min(9999, Math.floor(Number(body.stock) || 0))
         );
+        const category = CATEGORIES.includes(String(body.category)) ? String(body.category) : "";
+        const brand = cleanText(body.brand, 40);
+        const mrp = Math.max(0, Math.min(999999, Math.floor(Number(body.mrp) || 0)));
+        // Multi-line fields keep their line breaks (each line is cleaned on its own).
+        const multiline = (v: unknown, maxLines: number, maxLen: number) =>
+          String(v ?? "").split(/\r?\n/).map((l) => cleanText(l, 200)).filter(Boolean).slice(0, maxLines).join("\n").slice(0, maxLen);
+        const description = multiline(body.description, 30, 2000);
+        const specs = multiline(body.specs, 30, 1500);
+        const warranty = cleanText(body.warranty, 80);
+        const sent = <T,>(key: string, v: T): T | null => (body && Object.prototype.hasOwnProperty.call(body, key) ? v : null);
+        if (mrp && mrp < price)
+          return json({ error: "MRP can't be lower than the selling price (leave MRP empty if not needed)" }, 400, origin);
+        await ensureCatalog(env);
 
         if (!id || id.length < 2)
           return json({ error: "Invalid product id" }, 400, origin);
@@ -1171,9 +1281,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
         if (existing) {
           await env.DB.prepare(
-            `UPDATE products SET name = ?, price = ?, icon = ?, tag = ?, stock = ? WHERE id = ?`
+            `UPDATE products SET name = ?, price = ?, icon = ?, tag = ?, stock = ?,
+               category = COALESCE(?, category), brand = COALESCE(?, brand), mrp = COALESCE(?, mrp),
+               description = COALESCE(?, description), specs = COALESCE(?, specs), warranty = COALESCE(?, warranty)
+             WHERE id = ?`
           )
-            .bind(name, price, icon, tag, stock, id)
+            // A detail that wasn't sent (e.g. CSV import with only price/stock) keeps its saved value.
+            .bind(name, price, icon, tag, stock, sent("category", category), sent("brand", brand), sent("mrp", mrp),
+              sent("description", description), sent("specs", specs), sent("warranty", warranty), id)
             .run();
           return json(
             { success: true, message: "Product updated", id },
@@ -1182,9 +1297,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           );
         } else {
           await env.DB.prepare(
-            `INSERT INTO products (id, name, price, icon, tag, stock) VALUES (?, ?, ?, ?, ?, ?)`
+            `INSERT INTO products (id, name, price, icon, tag, stock, category, brand, mrp, description, specs, warranty)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
-            .bind(id, name, price, icon, tag, stock)
+            .bind(id, name, price, icon, tag, stock, category, brand, mrp, description, specs, warranty)
             .run();
           return json(
             { success: true, message: "Product added", id },
@@ -1215,6 +1331,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           .bind(id)
           .run();
         await env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(id).run();
+        await ensureCatalog(env);
+        await env.DB.prepare("DELETE FROM stock_alerts WHERE product_id = ?").bind(id).run();
         if (result.meta.changes === 0)
           return json({ error: "Product not found" }, 404, origin);
         return json(

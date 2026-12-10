@@ -74,14 +74,17 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   // ===== Products =====
   let products = [];
   let stockFilter = "all";
+  let catFilter = "";
   async function loadProducts() {
     $("productStatus").innerHTML = "";
     try {
       const res = await fetch(API_BASE + "/products");
       if (!res.ok) throw new Error("HTTP " + res.status);
       products = await res.json();
+      renderCategories();
       renderProducts();
       renderStats();
+      openProductFromLink();
     } catch (e) {
       $("productGrid").innerHTML = "";
       $("productStatus").innerHTML = '<div class="notice">Live stock could not be loaded right now. Please WhatsApp us for availability.</div>';
@@ -105,12 +108,22 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     if (!products.length) return;
     const q = $("searchBox").value.trim().toLowerCase();
     const list = products.filter(p => {
-      const text = [p.name, p.id, p.tag].map(v => String(v || "").toLowerCase()).join(" ");
-      if (q && !text.includes(q)) return false;
+      const text = [p.name, p.id, p.tag, p.brand, p.category, p.description].map(v => String(v || "").toLowerCase()).join(" ");
+      if (q && !q.split(/\s+/).every(w => text.includes(w))) return false;
+      if (catFilter && (p.category || "Other") !== catFilter) return false;
       if (stockFilter === "in" && p.stock <= 0) return false;
       if (stockFilter === "low" && (p.stock <= 0 || p.stock > LOW_STOCK)) return false;
       return true;
     });
+    const sort = $("sortBy").value;
+    const cmp = {
+      rec: (a, b) => (b.stock > 0) - (a.stock > 0),
+      low: (a, b) => a.price - b.price,
+      high: (a, b) => b.price - a.price,
+      off: (a, b) => offPct(b) - offPct(a),
+      name: (a, b) => a.name.localeCompare(b.name),
+    }[sort];
+    if (cmp) list.sort(cmp);
     if (!list.length) {
       $("productStatus").innerHTML = "";
       $("productGrid").innerHTML = '<div class="empty">No products match your search.</div>';
@@ -126,19 +139,158 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       const inCart = cart.find(l => l.id === p.id);
       const canAdd = p.stock > 0 && (!inCart || inCart.qty < p.stock);
       const btn = p.stock <= 0
-        ? `<button class="btn btn-outline" disabled>Out of stock</button>`
+        ? `<button class="btn btn-outline" data-notify="${esc(p.id)}">🔔 Notify me</button>`
         : `<button class="btn btn-primary" data-add="${esc(p.id)}" ${canAdd ? "" : "disabled"}>${inCart ? "Add one more" : "Add to cart"}</button>`;
       return `
         <div class="product">
           ${p.tag ? `<span class="badge-tag">${esc(p.tag)}</span>` : ""}
+          ${offPct(p) >= 1 ? `<span class="badge-off">${offPct(p)}% off</span>` : ""}
+          <button class="view-btn" type="button" data-view="${esc(p.id)}" aria-label="View details of ${esc(p.name)}">
           ${p.image
             ? `<div class="art has-photo"><img src="${esc(API_BASE + p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async"></div>`
             : `<div class="art">${esc(iconFor(p))}</div>`}
+          ${p.brand ? `<div class="pbrand">${esc(p.brand)}</div>` : ""}
           <div class="pname">${esc(p.name)}</div>
-          <div class="price-row"><span class="price">${money(p.price)}</span><span class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</span></div>
+          </button>
+          <div class="price-row"><span class="price">${money(p.price)}${p.mrp > p.price ? ` <s class="mrp">${money(p.mrp)}</s>` : ""}</span><span class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</span></div>
           ${btn}
         </div>`;
     }).join("") + more;
+  }
+
+  const offPct = p => (p.mrp > p.price && p.price > 0 ? Math.round(((p.mrp - p.price) / p.mrp) * 100) : 0);
+
+  // ===== Categories =====
+  function renderCategories() {
+    const counts = {};
+    for (const p of products) { const c = p.category || "Other"; counts[c] = (counts[c] || 0) + 1; }
+    const cats = Object.keys(counts);
+    // Only worth showing once products are sorted into at least two categories.
+    if (cats.length < 2) { $("catChips").classList.add("hidden"); catFilter = ""; return; }
+    cats.sort((a, b) => (a === "Other") - (b === "Other") || counts[b] - counts[a] || a.localeCompare(b));
+    if (catFilter && !counts[catFilter]) catFilter = "";
+    $("catChips").innerHTML = [["", "All", products.length], ...cats.map(c => [c, c, counts[c]])]
+      .map(([v, label, n]) => `<button type="button" class="cat-chip${v === catFilter ? " on" : ""}" data-cat="${esc(v)}">${esc(label)} <span>${n}</span></button>`)
+      .join("");
+    $("catChips").classList.remove("hidden");
+  }
+
+  // ===== Product details =====
+  const productLink = id => location.origin + location.pathname + "?p=" + encodeURIComponent(id);
+  let viewing = "";
+  function openProduct(id) {
+    const p = products.find(x => x.id === id);
+    if (!p) return;
+    viewing = id;
+    const inCart = cart.find(l => l.id === p.id);
+    const canAdd = p.stock > 0 && (!inCart || inCart.qty < p.stock);
+    const specs = String(p.specs || "").split("\n").filter(Boolean).map(line => {
+      const i = line.indexOf(":");
+      return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : ["", line.trim()];
+    });
+    $("pdBody").innerHTML = `
+      <div class="pd-top">
+        <div class="pd-art">${p.image
+          ? `<img src="${esc(API_BASE + p.image)}" alt="${esc(p.name)}">`
+          : `<span>${esc(iconFor(p))}</span>`}</div>
+        <div class="pd-info">
+          <div class="pd-meta">${[p.brand, p.category].filter(Boolean).map(esc).join(" · ")}</div>
+          <h3 id="pdName">${esc(p.name)}</h3>
+          <div class="pd-price">${money(p.price)}
+            ${p.mrp > p.price ? `<s class="mrp">MRP ${money(p.mrp)}</s> <span class="save">Save ${money(p.mrp - p.price)} (${offPct(p)}% off)</span>` : ""}</div>
+          <div class="muted pd-gst">Price includes GST · GST bill provided</div>
+          <div class="stock ${stockClass(p.stock)}">${stockText(p.stock)}</div>
+          ${p.warranty ? `<div class="pd-warranty">🛡️ ${esc(p.warranty)}</div>` : ""}
+          <div class="pd-actions">
+            ${p.stock > 0
+              ? `<button class="btn btn-primary" type="button" data-add="${esc(p.id)}" ${canAdd ? "" : "disabled"}>${inCart ? "Add one more" : "Add to cart"}</button>`
+              : `<button class="btn btn-primary" type="button" data-notify="${esc(p.id)}">🔔 Notify me when available</button>`}
+            <button class="btn btn-outline" type="button" id="pdShare">Share</button>
+          </div>
+        </div>
+      </div>
+      ${p.description ? `<div class="pd-sec"><h4>About this product</h4>${String(p.description).split("\n").map(l => `<p>${esc(l)}</p>`).join("")}</div>` : ""}
+      ${specs.length ? `<div class="pd-sec"><h4>Specifications</h4><table class="pd-specs">${specs.map(([k, v]) => `<tr>${k ? `<th>${esc(k)}</th><td>${esc(v)}</td>` : `<td colspan="2">${esc(v)}</td>`}</tr>`).join("")}</table></div>` : ""}
+      <div class="pd-sec muted pd-help">Questions about this item? <a class="wa-link" href="https://wa.me/${esc(WA_NUMBER)}?text=${encodeURIComponent("Hi, I have a question about " + p.name + " (" + p.id + ")")}" target="_blank" rel="noopener">Ask us on WhatsApp</a></div>`;
+    $("pdShare").addEventListener("click", () => shareProduct(p));
+    try { history.replaceState(null, "", "?p=" + encodeURIComponent(id) + location.hash); } catch (e) { /* ignore */ }
+    openModal("productModal");
+  }
+  function closeProduct() {
+    viewing = "";
+    closeModal("productModal");
+    if (new URLSearchParams(location.search).has("p")) {
+      try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* ignore */ }
+    }
+  }
+  async function shareProduct(p) {
+    const url = productLink(p.id);
+    const text = `${p.name} – ${money(p.price)} at KB Computers`;
+    if (navigator.share) {
+      try { await navigator.share({ title: p.name, text, url }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    window.open("https://wa.me/?text=" + encodeURIComponent(text + "\n" + url), "_blank", "noopener,noreferrer");
+  }
+  function openProductFromLink() {
+    const id = new URLSearchParams(location.search).get("p");
+    if (id && !viewing && products.some(x => x.id === id)) {
+      $("products").scrollIntoView();
+      openProduct(id);
+    }
+  }
+
+  // ===== Notify me when back in stock =====
+  let notifyFor = "";
+  function openNotify(id) {
+    const p = products.find(x => x.id === id);
+    if (!p) return;
+    notifyFor = id;
+    if (viewing) closeProduct();
+    $("nfProduct").textContent = p.name;
+    $("nfMsg").textContent = "";
+    $("nfMsg").classList.remove("ok-text");
+    $("nfSend").disabled = false;
+    try { const saved = JSON.parse(localStorage.getItem("kb_notify_me") || "{}"); $("nfName").value = $("nfName").value || saved.name || ""; $("nfPhone").value = $("nfPhone").value || saved.phone || ""; } catch (e) { /* ignore */ }
+    openModal("notifyModal");
+    ($("nfName").value ? $("nfPhone") : $("nfName")).focus();
+  }
+  async function sendNotify() {
+    const name = $("nfName").value.trim(), phone = $("nfPhone").value.replace(/\D/g, "").slice(-10);
+    if (name.length < 2) return ($("nfMsg").textContent = "Please enter your name.");
+    if (!/^[6-9]\d{9}$/.test(phone)) return ($("nfMsg").textContent = "Enter a valid 10-digit mobile number.");
+    $("nfSend").disabled = true;
+    try {
+      const r = await fetch(API_BASE + "/stock/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: notifyFor, name, phone }) });
+      const d = await r.json().catch(() => ({}));
+      $("nfMsg").textContent = d.message || d.error || (r.ok ? "Done!" : "Could not save. Please try again.");
+      $("nfMsg").classList.toggle("ok-text", r.ok);
+      if (r.ok) { try { localStorage.setItem("kb_notify_me", JSON.stringify({ name, phone })); } catch (e) { /* ignore */ } }
+      else $("nfSend").disabled = false;
+      if (r.status === 409) loadProducts();
+    } catch (e) {
+      $("nfMsg").textContent = "Network error. Please try again.";
+      $("nfSend").disabled = false;
+    }
+  }
+
+  // ===== Order confirmation on WhatsApp =====
+  let lastOrder = null; // { id, total, lines, name, method }
+  function rememberOrder(orderId, total, payload) {
+    lastOrder = {
+      id: orderId, total, name: payload ? payload.customer.name : "",
+      method: payload ? payload.paymentMethod : "",
+      delivery: payload ? payload.delivery : null,
+      lines: cart.map(l => `${l.name} × ${l.qty}`),
+    };
+  }
+  function sendOrderOnWhatsApp() {
+    if (!lastOrder) return;
+    const o = lastOrder;
+    const pay = { online: "Paid online", upi: "UPI", cash: "Cash" }[o.method] || "";
+    const where = o.delivery && o.delivery.type === "delivery" ? `Delivery to ${o.delivery.city} ${o.delivery.pin}` : "Pickup at shop";
+    const text = [`Hi KB Computers, I placed order *${o.id}*.`, ...o.lines.map(l => "• " + l),
+      o.total ? `Total: ${money(o.total)}${pay ? " (" + pay + ")" : ""}` : "", where, o.name ? `Name: ${o.name}` : ""].filter(Boolean).join("\n");
+    window.open("https://wa.me/" + WA_NUMBER + "?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
   }
 
   // ===== Cart actions =====
@@ -291,6 +443,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       await loadProducts();
       return;
     }
+    rememberOrder(data.orderId, data.total, payload);
     if (payload.paymentMethod === "upi" && data.upi) {
       clearCart();
       closeModal("checkoutModal");
@@ -408,6 +561,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       $("coError").textContent = "Could not load the payment window. Check your connection, or choose cash.";
       return;
     }
+    rememberOrder(data.orderId, Number(data.amount) / 100, payload);
     const rzp = new window.Razorpay({
       key: data.keyId,
       amount: data.amount,
@@ -712,7 +866,14 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   document.addEventListener("click", e => {
     const t = e.target;
     if (t.dataset.more) { visibleCount += PAGE_SIZE; renderProducts(); }
-    else if (t.dataset.add) addToCart(t.dataset.add);
+    else if (t.dataset.add) { addToCart(t.dataset.add); if (viewing) openProduct(viewing); }
+    else if (t.closest && t.closest("[data-view]")) openProduct(t.closest("[data-view]").dataset.view);
+    else if (t.dataset.notify) openNotify(t.dataset.notify);
+    else if (t.closest && t.closest("[data-cat]")) {
+      catFilter = t.closest("[data-cat]").dataset.cat;
+      document.querySelectorAll("#catChips .cat-chip").forEach(x => x.classList.toggle("on", x.dataset.cat === catFilter));
+      resetPaging();
+    }
     else if (t.dataset.inc) changeQty(t.dataset.inc, 1);
     else if (t.dataset.dec) changeQty(t.dataset.dec, -1);
     else if (t.dataset.remove) removeLine(t.dataset.remove);
@@ -733,9 +894,15 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   }));
   document.querySelectorAll('input[name="deliv"], input[name="pay"]').forEach(r => r.addEventListener("change", refreshCheckout));
   $("searchBox").addEventListener("input", resetPaging);
+  $("sortBy").addEventListener("change", resetPaging);
+  $("pdClose").addEventListener("click", closeProduct);
+  $("nfSend").addEventListener("click", sendNotify);
+  $("nfClose").addEventListener("click", () => closeModal("notifyModal"));
+  $("okWa").addEventListener("click", sendOrderOnWhatsApp);
+  $("upiWa").addEventListener("click", sendOrderOnWhatsApp);
   $("openCart").addEventListener("click", openDrawer);
   $("closeCart").addEventListener("click", closeDrawer);
-  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); closeModal("billModal"); });
+  $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); closeModal("billModal"); closeModal("notifyModal"); if (viewing) closeProduct(); });
   $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
   $("coPlace").addEventListener("click", placeOrder);
   $("okClose").addEventListener("click", () => closeModal("successModal"));
@@ -755,7 +922,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("repairForm").addEventListener("submit", createRepair);
   $("trackForm").addEventListener("submit", trackRepair);
   $("trackOrderForm").addEventListener("submit", trackOrder);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("notifyModal"); if (viewing) closeProduct(); } });
   $("year").textContent = new Date().getFullYear();
 
   renderCartCount();

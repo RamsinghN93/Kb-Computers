@@ -96,3 +96,11 @@ tr.stock-out td { background: rgba(239, 68, 68, .12); }
 .stock-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .stock-badge.low { background: #f59e0b; color: #1f2937; }
 .stock-badge.out { background: #ef4444; color: #fff; }
+
+/* Optional product details */
+.more-details { margin: 14px 0 4px; border: 1px solid #334155; border-radius: 12px; padding: 10px 14px; }
+.more-details summary { cursor: pointer; font-weight: 600; color: #93c5fd; }
+.more-details[open] summary { margin-bottom: 10px; }
+.more-details .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.more-details textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+@media (max-width: 640px) { .more-details .grid2 { grid-template-columns: 1fr; } }

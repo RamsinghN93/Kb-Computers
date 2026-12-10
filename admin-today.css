@@ -59,3 +59,6 @@ input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px; font:
   .card, .stat { break-inside: avoid; }
   .todo a { border-color: #999; }
 }
+.badge.in { background: #dcfce7; color: #15803d; }
+.btn-wa { background: #16a34a; color: #fff; }
+#waiting td:last-child .btn { margin-top: 4px; }
