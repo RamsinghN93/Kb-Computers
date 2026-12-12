@@ -104,3 +104,13 @@ tr.stock-out td { background: rgba(239, 68, 68, .12); }
 .more-details .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .more-details textarea { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 @media (max-width: 640px) { .more-details .grid2 { grid-template-columns: 1fr; } }
+/* Homepage banner photos */
+.banner-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.banner-slot{border:1px solid var(--border,#334155);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.banner-label{font-weight:700;font-size:.86rem}
+.banner-pic{aspect-ratio:16/5;border-radius:8px;overflow:hidden;background:#0f172a;display:flex;align-items:center;justify-content:center}
+.banner-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.banner-pic.empty span{font-size:.75rem;color:#94a3b8;padding:0 8px;text-align:center}
+.banner-mode{width:100%}
+.banner-actions{display:flex;gap:8px}.banner-actions>*{flex:1}
+@media(max-width:800px){.banner-grid{grid-template-columns:1fr}}

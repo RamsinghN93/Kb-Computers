@@ -196,6 +196,28 @@ const CATEGORIES = [
  * Product detail columns and the "notify me" table were added after launch. They are
  * created automatically the first time they're needed, so nothing has to be run by hand.
  */
+/**
+ * Banner photos for the big homepage slider (slides 1–3). The owner uploads them in /manage.
+ * mode "full": the picture fills the whole slide (it carries its own words);
+ * mode "side": the picture replaces the drawing and the slide's words stay.
+ */
+const BANNER_SLOTS = 3;
+let bannersReady = false;
+async function ensureBanners(env: Env): Promise<void> {
+  if (bannersReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS banners (
+       slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 3),
+       mode TEXT NOT NULL DEFAULT 'full',
+       mime TEXT NOT NULL,
+       data TEXT NOT NULL,
+       bytes INTEGER NOT NULL,
+       updated_at TEXT NOT NULL
+     )`
+  ).run();
+  bannersReady = true;
+}
+
 let catalogReady = false;
 async function ensureCatalog(env: Env): Promise<void> {
   if (catalogReady) return;
@@ -953,6 +975,37 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return json(await withPhotos(env, results ?? []), 200, origin);
       }
 
+      // ---------- PUBLIC: homepage banner photos ----------
+      if (request.method === "GET" && url.pathname === "/banners") {
+        await ensureBanners(env);
+        const { results } = await env.DB.prepare("SELECT slot, mode, updated_at FROM banners ORDER BY slot")
+          .all<{ slot: number; mode: string; updated_at: string }>();
+        return json((results ?? []).map((b) => ({
+          slot: b.slot,
+          mode: b.mode === "side" ? "side" : "full",
+          url: `/banner-img/${b.slot}?v=${(Date.parse(b.updated_at) || 0).toString(36)}`,
+        })), 200, origin);
+      }
+      if ((request.method === "GET" || request.method === "HEAD") && /^\/banner-img\/[1-3]$/.test(url.pathname)) {
+        await ensureBanners(env);
+        const row = await env.DB.prepare("SELECT mime, data FROM banners WHERE slot = ?")
+          .bind(Number(url.pathname.slice(12))).first<{ mime: string; data: string }>();
+        if (!row) return json({ error: "Not found" }, 404, origin);
+        const bin = atob(row.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(request.method === "HEAD" ? null : bytes, {
+          status: 200,
+          headers: {
+            "Content-Type": row.mime,
+            "Content-Length": String(bytes.length),
+            "Cache-Control": url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=300",
+            "Content-Disposition": "inline",
+            "Cross-Origin-Resource-Policy": "cross-origin",
+          },
+        });
+      }
+
       // ---------- PUBLIC: product photo ----------
       if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/images/")) {
         let id = "";
@@ -1345,6 +1398,36 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           .bind(id, photo.mime, photo.b64, photo.size, new Date().toISOString(), who)
           .run();
         return json({ success: true, message: "Photo saved" }, 200, origin);
+      }
+
+      // ---------- ADMIN: homepage banner photos ----------
+      if (request.method === "POST" && (url.pathname === "/admin/banner" || url.pathname === "/admin/banner/delete")) {
+        if (!isAdmin(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        let body: any;
+        try { body = await request.json(); } catch { return json({ error: "Invalid JSON" }, 400, origin); }
+        const slot = Number(body?.slot);
+        if (!Number.isInteger(slot) || slot < 1 || slot > BANNER_SLOTS) return json({ error: "Banner must be 1 to 3" }, 400, origin);
+        await ensureBanners(env);
+        if (url.pathname.endsWith("/delete")) {
+          await env.DB.prepare("DELETE FROM banners WHERE slot = ?").bind(slot).run();
+          return json({ success: true, message: "Banner photo removed" }, 200, origin);
+        }
+        const mode = body?.mode === "side" ? "side" : "full";
+        if (body?.image === undefined) {
+          // Only switching how an existing photo is shown.
+          const r = await env.DB.prepare("UPDATE banners SET mode = ?, updated_at = ? WHERE slot = ?")
+            .bind(mode, new Date().toISOString(), slot).run();
+          if (!r.meta?.changes) return json({ error: "Upload a photo for this banner first" }, 400, origin);
+          return json({ success: true, message: "Banner updated" }, 200, origin);
+        }
+        const photo = parsePhoto(body.image);
+        if (!photo.ok) return json({ error: photo.error }, 400, origin);
+        await env.DB.prepare(
+          `INSERT INTO banners (slot, mode, mime, data, bytes, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(slot) DO UPDATE SET mode = excluded.mode, mime = excluded.mime, data = excluded.data,
+             bytes = excluded.bytes, updated_at = excluded.updated_at`
+        ).bind(slot, mode, photo.mime, photo.b64, photo.size, new Date().toISOString()).run();
+        return json({ success: true, message: "Banner photo saved" }, 200, origin);
       }
 
       // ---------- ADMIN: add / update product ----------

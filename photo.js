@@ -36,7 +36,8 @@
     return blob;
   }
 
-  async function prepare(file) {
+  // opts.sizes: [[maxSide, quality], …] tried in order (banners use wider sizes).
+  async function prepare(file, opts) {
     if (!file) throw new Error("No photo chosen");
     if (file.type && !ACCEPT.test(file.type)) throw new Error("Please choose a photo (JPEG, PNG or WebP)");
     if (file.size > 25 * 1024 * 1024) throw new Error("That photo is too big (over 25 MB)");
@@ -47,7 +48,8 @@
       throw new Error("This photo format isn't supported here. Please use a JPEG or PNG.");
     }
     try {
-      for (const [side, q] of [[1000, 0.82], [1000, 0.7], [800, 0.7], [640, 0.65]]) {
+      const sizes = (opts && opts.sizes) || [[1000, 0.82], [1000, 0.7], [800, 0.7], [640, 0.65]];
+      for (const [side, q] of sizes) {
         const blob = await encode(bitmap, side, q);
         if (blob && blob.size <= MAX_BYTES) return { base64: await toBase64(blob), bytes: blob.size, type: blob.type };
       }

@@ -94,10 +94,57 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   const stockClass = n => n <= 0 ? "out" : n <= LOW_STOCK ? "low" : "in";
   const stockText = n => n <= 0 ? "Out of stock" : n <= LOW_STOCK ? `Only ${n} left` : `In stock (${n})`;
 
+  // Home page "Top deals": biggest discounts first, then popular in-stock items.
   function renderStats() {
-    $("statItems").textContent = products.length;
-    $("statInStock").textContent = products.filter(p => p.stock > 0).length;
-    $("statLow").textContent = products.filter(p => p.stock > 0 && p.stock <= LOW_STOCK).length;
+    const box = $("dealsGrid");
+    if (!box) return;
+    const inStock = products.filter(p => p.stock > 0);
+    const deals = inStock.filter(p => offPct(p) >= 1).sort((a, b) => offPct(b) - offPct(a));
+    const rest = inStock.filter(p => offPct(p) < 1).sort((a, b) => (b.tag ? 1 : 0) - (a.tag ? 1 : 0));
+    const pick = [...deals, ...rest].slice(0, 4);
+    $("dealsTitle").textContent = deals.length ? "Top deals" : "Popular picks";
+    box.innerHTML = pick.length ? pick.map(p => `
+      <article class="deal">
+        ${offPct(p) >= 1 ? `<span class="deal-off">${offPct(p)}% off</span>` : ""}
+        <button class="view-btn" type="button" data-view="${esc(p.id)}" aria-label="View details of ${esc(p.name)}">
+          <div class="deal-art">${p.image ? `<img src="${esc(API_BASE + p.image)}" alt="" loading="lazy" decoding="async">` : `<span>${esc(iconFor(p))}</span>`}</div>
+          <div class="deal-name">${esc(p.name)}</div>
+        </button>
+        <div class="deal-price">${money(p.price)}${p.mrp > p.price ? ` <s class="mrp">${money(p.mrp)}</s>` : ""}</div>
+        <button class="btn btn-primary btn-sm btn-block" type="button" data-add="${esc(p.id)}">Add to cart</button>
+      </article>`).join("") : `<p class="muted">New stock coming soon.</p>`;
+  }
+
+  // ===== Category groups (menu bar, banner and "Shop by category") =====
+  // A product belongs to a group by its category, or, until categories are set, by words in its name.
+  const GROUPS = {
+    laptops: { label: "Laptops", cats: ["Laptops"], words: ["laptop", "notebook", "macbook", "chromebook"] },
+    desktops: { label: "Desktops", cats: ["Desktops"], words: ["desktop", "all-in-one", "all in one", "mini pc", "pc"] },
+    monitors: { label: "Monitors", cats: ["Monitors"], words: ["monitor", "display"] },
+    components: { label: "Components", cats: ["Processors", "Motherboards", "RAM", "Graphics Cards", "Power Supply", "Cabinets"],
+      words: ["ram", "ddr4", "ddr5", "ddr3", "processor", "cpu", "ryzen", "intel", "motherboard", "graphics", "gpu", "rtx", "power supply", "smps", "psu", "cabinet"] },
+    storage: { label: "Storage", cats: ["Storage"], words: ["ssd", "hdd", "hard disk", "harddisk", "nvme", "pendrive", "pen drive", "memory card", "sd card"] },
+    accessories: { label: "Accessories", cats: ["Keyboards & Mice", "Audio", "Accessories", "Printers", "Software"],
+      words: ["keyboard", "mouse", "headphone", "headset", "speaker", "webcam", "cable", "adapter", "charger", "earphone",
+        "printer", "ink", "toner", "cartridge", "scanner", "ups", "pendrive"] },
+    networking: { label: "Networking", cats: ["Networking"], words: ["router", "wifi", "wi-fi", "switch", "lan", "modem", "access point"] },
+  };
+  let groupFilter = "";
+  const inGroup = (p, g) => {
+    const def = GROUPS[g];
+    if (!def) return true;
+    if (p.category && p.category !== "Other") return def.cats.includes(p.category);
+    const name = " " + String(p.name || "").toLowerCase() + " ";
+    return def.words.some(w => new RegExp("[^a-z0-9]" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[^a-z0-9]").test(name));
+  };
+  function setGroup(g) {
+    groupFilter = GROUPS[g] ? g : "";
+    catFilter = "";
+    document.querySelectorAll("#catChips .cat-chip").forEach(x => x.classList.toggle("on", x.dataset.cat === ""));
+    $("groupPill").classList.toggle("hidden", !groupFilter);
+    $("groupName").textContent = groupFilter ? GROUPS[groupFilter].label : "";
+    document.querySelectorAll(".catbar [data-group]").forEach(a => a.classList.toggle("on", a.dataset.group === groupFilter && !!groupFilter));
+    resetPaging();
   }
 
   const PAGE_SIZE = 24;
@@ -111,6 +158,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
       const text = [p.name, p.id, p.tag, p.brand, p.category, p.description].map(v => String(v || "").toLowerCase()).join(" ");
       if (q && !q.split(/\s+/).every(w => text.includes(w))) return false;
       if (catFilter && (p.category || "Other") !== catFilter) return false;
+      if (groupFilter && !inGroup(p, groupFilter)) return false;
       if (stockFilter === "in" && p.stock <= 0) return false;
       if (stockFilter === "low" && (p.stock <= 0 || p.stock > LOW_STOCK)) return false;
       return true;
@@ -921,6 +969,11 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     else if (t.dataset.add) { addToCart(t.dataset.add); if (viewing) openProduct(viewing); }
     else if (t.closest && t.closest("[data-view]")) openProduct(t.closest("[data-view]").dataset.view);
     else if (t.dataset.notify) openNotify(t.dataset.notify);
+    else if (t.closest && t.closest("[data-group]")) {
+      e.preventDefault();
+      setGroup(t.closest("[data-group]").dataset.group);
+      $("products").scrollIntoView({ behavior: "smooth" });
+    }
     else if (t.closest && t.closest("[data-cat]")) {
       catFilter = t.closest("[data-cat]").dataset.cat;
       document.querySelectorAll("#catChips .cat-chip").forEach(x => x.classList.toggle("on", x.dataset.cat === catFilter));
@@ -946,6 +999,70 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   }));
   document.querySelectorAll('input[name="deliv"], input[name="pay"]').forEach(r => r.addEventListener("change", refreshCheckout));
   $("searchBox").addEventListener("input", resetPaging);
+  // Header search: results show in the shop section below.
+  $("headSearch").addEventListener("submit", e => {
+    e.preventDefault();
+    resetPaging();
+    $("products").scrollIntoView({ behavior: "smooth" });
+    $("searchBox").blur();
+  });
+  $("groupClear").addEventListener("click", () => setGroup(""));
+
+  // ===== Banner slides =====
+  (function heroCarousel() {
+    const track = $("heroTrack");
+    if (!track) return;
+    // Owner's own banner photos (uploaded in /manage) replace the drawings.
+    fetch(API_BASE + "/banners").then(r => (r.ok ? r.json() : [])).then(list => {
+      (Array.isArray(list) ? list : []).forEach(b => {
+        const slide = track.children[b.slot - 1];
+        if (!slide || typeof b.url !== "string" || !b.url.startsWith("/banner-img/")) return;
+        const img = document.createElement("img");
+        img.src = API_BASE + b.url;
+        img.alt = (slide.querySelector("h1, h2") || {}).textContent || "KB Computers";
+        img.decoding = "async";
+        if (b.mode === "side") {
+          img.className = "hero3-photo";
+          const art = slide.querySelector(".hero3-art");
+          if (art) art.replaceChildren(img);
+          slide.classList.add("photo-side");
+        } else {
+          const link = document.createElement("a");
+          link.href = "#products";
+          link.dataset.group = "";
+          link.className = "hero3-full";
+          img.className = "hero3-full-img";
+          link.append(img);
+          slide.append(link);
+          slide.classList.add("photo-full");
+        }
+      });
+    }).catch(() => {});
+    const slides = [...track.children], dots = [...$("heroDots").children];
+    let i = 0, timer = null;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function show(n) {
+      i = (n + slides.length) % slides.length;
+      slides.forEach((s, k) => { s.classList.toggle("on", k === i); s.setAttribute("aria-hidden", k === i ? "false" : "true"); });
+      dots.forEach((d, k) => d.classList.toggle("on", k === i));
+    }
+    const start = () => { if (!reduce) { clearInterval(timer); timer = setInterval(() => show(i + 1), 6000); } };
+    const stop = () => clearInterval(timer);
+    $("heroPrev").addEventListener("click", () => { show(i - 1); start(); });
+    $("heroNext").addEventListener("click", () => { show(i + 1); start(); });
+    dots.forEach(d => d.addEventListener("click", () => { show(Number(d.dataset.slide)); start(); }));
+    const frame = track.parentElement;
+    frame.addEventListener("mouseenter", stop);
+    frame.addEventListener("mouseleave", start);
+    let x0 = null;
+    frame.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; stop(); }, { passive: true });
+    frame.addEventListener("touchend", e => {
+      if (x0 !== null) { const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1)); }
+      x0 = null; start();
+    });
+    document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+    show(0); start();
+  })();
   $("sortBy").addEventListener("change", resetPaging);
   $("pdClose").addEventListener("click", closeProduct);
   $("nfSend").addEventListener("click", sendNotify);

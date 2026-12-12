@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://kb-computers-api.nramsingh93.workers.dev; font-src 'self'; connect-src 'self' https://kb-computers-api.nramsingh93.workers.dev; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>KB Computers – Admin</title>
-  <link rel="stylesheet" href="admin.css?v=2383595f">
+  <link rel="stylesheet" href="admin.css?v=c5671e0d">
 <link rel="stylesheet" href="photo-slots.css?v=3f1bf191">
   <link rel="stylesheet" href="invoice.css?v=6aac8cca">
   <link rel="stylesheet" href="utilities.css?v=bbb706b4">
@@ -47,6 +47,15 @@
         </div>
         <div class="hint">CSV columns: id, name, price, stock, icon, tag. Existing product IDs are updated; new IDs are added.</div>
         <div id="importMsg" class="msg hidden"></div>
+      </div>
+
+      <!-- HOMEPAGE BANNER PHOTOS -->
+      <div class="card" id="bannerCard">
+        <h2 class="u14">Homepage banner photos</h2>
+        <div class="hint">Your own pictures for the big sliding banner at the top of the shop. Best size: a wide picture, about <b>1600 × 500</b> pixels. Slides without a photo keep the drawing.</div>
+        <div class="banner-grid" id="bannerGrid"></div>
+        <input id="bannerFile" class="file-input" type="file" accept="image/*">
+        <div id="bannerMsg" class="msg hidden"></div>
       </div>
 
       <!-- ADD / EDIT PRODUCT -->
@@ -142,8 +151,9 @@
   <script src="qr.js?v=2e2c3e7a"></script>
   <script src="logo.js?v=b6521a1a"></script>
   <script src="jobcard.js?v=bc0642d9"></script>
-  <script src="photo.js?v=e3e8c951"></script>
+  <script src="photo.js?v=c205fab8"></script>
 <script src="photo-slots.js?v=93b7d49c"></script>
+  <script src="admin-banners.js?v=c039eafc"></script>
   <script src="admin.js?v=4c603dd1"></script>
   <div id="printArea" class="screen-hidden"></div>
 </body>
