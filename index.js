@@ -332,6 +332,7 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   // ===== Order confirmation on WhatsApp =====
   let lastOrder = null; // { id, total, lines, name, method }
   function rememberOrder(orderId, total, payload) {
+    saveDetails(payload);
     lastOrder = {
       id: orderId, total, name: payload ? payload.customer.name : "",
       method: payload ? payload.paymentMethod : "",
@@ -467,13 +468,119 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
     recheckTimer = setTimeout(() => applyOffer(code), 50);
   }
 
+  // ===== Saved details (kept only on the customer's own phone/computer) =====
+  const SAVED_KEY = "kb_checkout_details";
+  const MAX_ADDR = 3;
+  function loadSaved() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SAVED_KEY) || "null");
+      if (!d || typeof d !== "object") return null;
+      return {
+        name: cleanText(d.name, 80), phone: cleanText(d.phone, 14), email: cleanText(d.email, 120),
+        addresses: (Array.isArray(d.addresses) ? d.addresses : []).slice(0, MAX_ADDR)
+          .map(a => ({ address: cleanText(a && a.address, 300), city: cleanText(a && a.city, 40), pin: String((a && a.pin) || "").replace(/\D/g, "").slice(0, 6) }))
+          .filter(a => a.address && a.city && a.pin),
+      };
+    } catch (e) { return null; }
+  }
+  function storeSaved(d) {
+    try {
+      if (d && (d.name || d.addresses.length)) localStorage.setItem(SAVED_KEY, JSON.stringify(d));
+      else localStorage.removeItem(SAVED_KEY);
+    } catch (e) { /* storage blocked */ }
+  }
+  function saveDetails(payload) {
+    if (!$("coRemember").checked) { storeSaved(null); return; }
+    const old = loadSaved() || { addresses: [] };
+    const c = payload.customer, dv = payload.delivery;
+    let addresses = old.addresses;
+    if (dv && dv.type === "delivery") {
+      const same = a => a.address.toLowerCase() === dv.address.toLowerCase() && a.pin === dv.pin;
+      addresses = [{ address: dv.address, city: dv.city, pin: dv.pin }, ...addresses.filter(a => !same(a))].slice(0, MAX_ADDR);
+    }
+    storeSaved({ name: c.name, phone: c.phone, email: c.email || "", addresses });
+  }
+  function fillAddress(a) {
+    $("coAddress").value = a ? a.address : "";
+    $("coCity").value = a ? a.city : "";
+    $("coPin").value = a ? a.pin : "";
+  }
+  function renderSaved(pick) {
+    const d = loadSaved();
+    const box = $("savedAddr");
+    box.replaceChildren();
+    $("coForget").classList.toggle("hidden", !d);
+    const list = d ? d.addresses : [];
+    box.classList.toggle("hidden", !list.length);
+    if (!list.length) return;
+    const title = document.createElement("div");
+    title.className = "saved-title";
+    title.textContent = "Deliver to a saved address";
+    box.append(title);
+    const choose = (k) => {
+      box.querySelectorAll(".saved-card").forEach((c, j) => { c.classList.toggle("on", j === k); c.setAttribute("aria-checked", j === k ? "true" : "false"); });
+      fillAddress(k < list.length ? list[k] : null);
+      if (k === list.length) setTimeout(() => $("coAddress").focus(), 30);
+    };
+    list.forEach((a, k) => {
+      const card = document.createElement("div");
+      card.className = "saved-card";
+      card.setAttribute("role", "radio");
+      card.tabIndex = 0;
+      const txt = document.createElement("span");
+      txt.className = "saved-text";
+      txt.textContent = `${a.address}, ${a.city} - ${a.pin}`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "saved-del";
+      del.setAttribute("aria-label", "Remove this address");
+      del.textContent = "✕";
+      del.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const cur = loadSaved();
+        if (!cur) return;
+        cur.addresses = cur.addresses.filter((_, j) => j !== k);
+        storeSaved(cur);
+        fillAddress(null);
+        renderSaved(0);
+      });
+      card.append(txt, del);
+      card.addEventListener("click", () => choose(k));
+      card.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(k); } });
+      box.append(card);
+    });
+    const add = document.createElement("div");
+    add.className = "saved-card saved-new";
+    add.setAttribute("role", "radio");
+    add.tabIndex = 0;
+    add.textContent = "+ Use a new address";
+    add.addEventListener("click", () => choose(list.length));
+    add.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(list.length); } });
+    box.append(add);
+    if (pick !== undefined) choose(Math.min(pick, list.length));
+  }
+  function prefillCheckout() {
+    const d = loadSaved();
+    if (!d) { renderSaved(); return; }
+    if (!$("coName").value) $("coName").value = d.name;
+    if (!$("coPhone").value) $("coPhone").value = d.phone;
+    if (!$("coEmail").value) $("coEmail").value = d.email;
+    // Pick the most recent address unless the customer already typed one.
+    renderSaved($("coAddress").value ? undefined : 0);
+    if (d.addresses.length) {
+      const dl = document.querySelector('input[name="deliv"][value="delivery"]');
+      if (dl && !dl.disabled) dl.checked = true;
+    }
+  }
+
   function openCheckout() {
     if (!cart.length) return;
     $("coError").textContent = "";
+    prefillCheckout();
     refreshCheckout();
     closeDrawer();
     openModal("checkoutModal");
-    setTimeout(() => $("coName").focus(), 60);
+    setTimeout(() => { if (!$("coName").value) $("coName").focus(); }, 60);
   }
 
   // Validates the form and builds the payload. Returns null if invalid.
@@ -1074,6 +1181,13 @@ if (window.top !== window.self) { document.documentElement.style.display = "none
   $("openCart").addEventListener("click", openDrawer);
   $("closeCart").addEventListener("click", closeDrawer);
   $("overlay").addEventListener("click", () => { closeDrawer(); closeModal("checkoutModal"); closeModal("successModal"); closeModal("upiModal"); closeModal("billModal"); closeModal("notifyModal"); if (viewing) closeProduct(); });
+  $("coForget").addEventListener("click", () => {
+    storeSaved(null);
+    ["coName", "coPhone", "coEmail"].forEach(id => { $(id).value = ""; });
+    fillAddress(null);
+    renderSaved();
+    $("coRemember").checked = false;
+  });
   $("coClose").addEventListener("click", () => { closeModal("checkoutModal"); openDrawer(); });
   $("coPlace").addEventListener("click", placeOrder);
   $("okClose").addEventListener("click", () => closeModal("successModal"));

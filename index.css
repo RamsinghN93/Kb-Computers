@@ -651,3 +651,18 @@ section.cats3 { padding: 26px 0 6px; }
 .hero3-track:has(.photo-full.on), .hero3-frame:has(.photo-full.on) { min-height: 0; }
 @media (max-width: 820px) { .hero3-frame:has(.photo-full.on) .hero3-nav { display: none; } }
 @media (max-width: 380px) { .brand-text b { font-size: .98rem; letter-spacing: 0; } .brand-text small { font-size: .62rem; } }
+
+/* Saved checkout details (stored only on the customer's device) */
+.saved-addr { display: grid; gap: 8px; margin-bottom: 12px; }
+.saved-title { font-size: .85rem; font-weight: 700; color: var(--navy, #0f172a); }
+.saved-card { display: flex; align-items: center; gap: 10px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; cursor: pointer; background: #fff; font-size: .88rem; }
+.saved-card.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 3px #dbeafe; }
+.saved-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.saved-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.saved-del { border: 0; background: transparent; color: #64748b; font-size: 1rem; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.saved-del:hover { background: #fee2e2; color: #b91c1c; }
+.saved-new { color: var(--brand); font-weight: 600; justify-content: center; }
+.remember-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
+.remember { display: flex; align-items: center; gap: 8px; font-size: .86rem; cursor: pointer; }
+.remember input { width: 18px; height: 18px; accent-color: var(--brand); }
+.link-btn { border: 0; background: none; color: var(--brand); font-size: .82rem; text-decoration: underline; cursor: pointer; padding: 0; }

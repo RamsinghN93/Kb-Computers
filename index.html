@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-title" content="KB Computers">
-<link rel="stylesheet" href="index.css?v=d7836ff5">
+<link rel="stylesheet" href="index.css?v=19ff874a">
 <link rel="stylesheet" href="utilities.css?v=bbb706b4">
 <link rel="stylesheet" href="invoice.css?v=6aac8cca">
 </head>
@@ -323,6 +323,7 @@
   </fieldset>
 
   <div class="addr" id="addrBlock">
+    <div class="saved-addr hidden" id="savedAddr" role="radiogroup" aria-label="Saved addresses"></div>
     <div class="field"><label for="coAddress">Delivery address *</label><textarea id="coAddress" maxlength="300" placeholder="House no, street, landmark"></textarea></div>
     <div class="row2">
       <div class="field"><label for="coCity">City *</label>
@@ -355,6 +356,10 @@
     <div class="sum hidden offer-line" id="sumOfferRow"><span id="sumOfferLabel">Offer</span><span id="sumOffer">−₹0</span></div>
     <div class="sum"><span>Delivery</span><span id="sumFee">₹0</span></div>
     <div class="sum total"><span>Total</span><span id="sumTotal">₹0</span></div>
+  </div>
+  <div class="remember-row">
+    <label class="remember"><input type="checkbox" id="coRemember" checked><span>Remember my details on this phone for next time</span></label>
+    <button type="button" class="link-btn hidden" id="coForget">Forget saved details</button>
   </div>
   <div class="err-text" id="coError"></div>
   <button class="btn btn-primary btn-block u6" id="coPlace">Place order</button>
@@ -439,8 +444,8 @@
   <button class="install-x" id="installClose" type="button" aria-label="Not now">✕</button>
 </div>
 <script src="pwa.js?v=3fbfb4cf"></script>
-<script src="i18n.js?v=ffd675e6"></script>
-<script src="index.js?v=47fe9691"></script>
+<script src="i18n.js?v=c821f7d9"></script>
+<script src="index.js?v=62f989c4"></script>
 <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
 <div id="printArea" class="screen-hidden"></div>
 </body>

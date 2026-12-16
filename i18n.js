@@ -21,6 +21,11 @@
     ", pick up or get them delivered.": ", கடையில் பெறலாம் அல்லது வீட்டுக்கு டெலிவரி.",
     "Shop real-time stock. Pay with UPI, cards or netbanking, or choose cash on delivery or pay at the shop. Track every order and repair with one ID.":
       "நேரடி ஸ்டாக் பார்த்து வாங்குங்கள். UPI, கார்டு, நெட்பேங்கிங் மூலம் செலுத்தலாம், அல்லது டெலிவரியில் / கடையில் பணம் கொடுக்கலாம். ஒவ்வொரு ஆர்டரையும் ரிப்பேரையும் ஒரே எண்ணில் கண்காணிக்கலாம்.",
+    "Remember my details on this phone for next time": "அடுத்த முறைக்காக என் விவரங்களை இந்த போனில் நினைவில் வை",
+    "Forget saved details": "சேமித்த விவரங்களை நீக்கு",
+    "Deliver to a saved address": "சேமித்த முகவரிக்கு டெலிவரி",
+    "+ Use a new address": "+ புதிய முகவரி",
+    "Remove this address": "இந்த முகவரியை நீக்கு",
     "Shop now": "இப்போதே வாங்குங்கள்",
     "Repair a device": "ரிப்பேர் கொடுக்க",
     "Live stock levels": "நேரடி ஸ்டாக் நிலவரம்",
